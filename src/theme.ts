@@ -9,6 +9,8 @@ export const colors = {
   mute: '#8E8B83',
   accent: '#E2F56B',
   danger: '#F0A394',
+  success: '#8FDB9A',
+  warn: '#E8C56B',
 };
 
 export const text = StyleSheet.create({

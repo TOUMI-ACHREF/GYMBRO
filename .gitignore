@@ -39,3 +39,5 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# large downloaded food images (CSV/JSON kept; re-download with npm run import-foods)

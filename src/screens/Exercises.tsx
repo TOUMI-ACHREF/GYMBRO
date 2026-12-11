@@ -1,73 +1,137 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Card, Chip, Field, Header, Screen } from '../components/ui';
-import { EXERCISES } from '../data';
-import { text } from '../theme';
-import type { Muscle } from '../types';
+import { BODY_PARTS, CATEGORIES, EXERCISES, prettyLabel } from '../catalog';
+import { ExerciseMedia } from '../components/ExerciseMedia';
+import { FilterDropdown } from '../components/FilterDropdown';
+import { Field, Header, topInset } from '../components/ui';
+import { colors, text } from '../theme';
 
-const FILTERS: Array<Muscle | 'All'> = ['All', 'Push', 'Pull', 'Legs', 'Core'];
-
-export function Exercises() {
+export function Exercises({ onOpenExercise }: { onOpenExercise: (id: string) => void }) {
   const [query, setQuery] = useState('');
-  const [muscle, setMuscle] = useState<Muscle | 'All'>('All');
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [category, setCategory] = useState('all');
+  const [bodyPart, setBodyPart] = useState('all');
   const needle = query.trim().toLowerCase();
 
-  const list = EXERCISES.filter((exercise) => {
-    const matchesMuscle = muscle === 'All' || exercise.muscle === muscle;
-    const matchesQuery = needle.length === 0 || exercise.name.toLowerCase().includes(needle);
-    return matchesMuscle && matchesQuery;
-  });
+  const categoryOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All categories' },
+      ...CATEGORIES.map((item) => ({ value: item, label: prettyLabel(item) })),
+    ],
+    [],
+  );
+
+  const bodyOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All body parts' },
+      ...BODY_PARTS.map((item) => ({ value: item, label: prettyLabel(item) })),
+    ],
+    [],
+  );
+
+  const list = useMemo(() => {
+    return EXERCISES.filter((exercise) => {
+      const matchesCategory = category === 'all' || exercise.category === category;
+      const matchesPart = bodyPart === 'all' || exercise.bodyPart === bodyPart;
+      const matchesQuery =
+        needle.length === 0 ||
+        exercise.name.toLowerCase().includes(needle) ||
+        exercise.equipment?.toLowerCase().includes(needle) ||
+        exercise.primaryMuscles.some((muscle) => muscle.includes(needle));
+      return matchesCategory && matchesPart && matchesQuery;
+    });
+  }, [category, bodyPart, needle]);
 
   return (
-    <Screen>
-      <Header title="Exercises" detail="A fixed catalog. Tap a movement for the cue." />
+    <View style={styles.screen}>
+      <View style={styles.top}>
+        <Header title="Exercises" detail={`${list.length} movements in the local catalog.`} />
+        <Field
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search name, muscle, equipment"
+          autoCapitalize="none"
+          autoCorrect={false}
+          clearButtonMode="while-editing"
+        />
+        <View style={styles.filters}>
+          <FilterDropdown
+            label="Category"
+            value={category}
+            options={categoryOptions}
+            onChange={setCategory}
+          />
+          <FilterDropdown
+            label="Body part"
+            value={bodyPart}
+            options={bodyOptions}
+            onChange={setBodyPart}
+          />
+        </View>
+      </View>
 
-      <Field
-        value={query}
-        onChangeText={setQuery}
-        placeholder="Search"
-        autoCapitalize="none"
-        autoCorrect={false}
-        clearButtonMode="while-editing"
+      <FlatList
+        data={list}
+        keyExtractor={(item) => item.id}
+        numColumns={2}
+        columnWrapperStyle={styles.row}
+        contentContainerStyle={styles.grid}
+        showsVerticalScrollIndicator={false}
+        ListEmptyComponent={<Text style={text.mute}>Nothing matches.</Text>}
+        renderItem={({ item }) => (
+          <Pressable style={styles.tile} onPress={() => onOpenExercise(item.id)}>
+            <ExerciseMedia exercise={item} style={styles.image} />
+            <Text style={styles.name} numberOfLines={2}>
+              {item.name}
+            </Text>
+            <Text style={text.mute} numberOfLines={1}>
+              {prettyLabel(item.bodyPart ?? item.category)}
+            </Text>
+          </Pressable>
+        )}
       />
-
-      <View style={styles.filters}>
-        {FILTERS.map((filter) => (
-          <Chip key={filter} label={filter} selected={muscle === filter} onPress={() => setMuscle(filter)} />
-        ))}
-      </View>
-
-      {list.length === 0 ? <Text style={text.mute}>Nothing matches.</Text> : null}
-
-      <View style={styles.list}>
-        {list.map((exercise) => {
-          const open = openId === exercise.id;
-          return (
-            <Pressable key={exercise.id} onPress={() => setOpenId(open ? null : exercise.id)}>
-              <Card>
-                <Text style={text.body}>{exercise.name}</Text>
-                <Text style={text.mute}>
-                  {exercise.equipment} · {exercise.muscle}
-                </Text>
-                {open ? <Text style={text.body}>{exercise.cue}</Text> : null}
-              </Card>
-            </Pressable>
-          );
-        })}
-      </View>
-    </Screen>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: colors.bg,
+    paddingTop: topInset,
+  },
+  top: {
+    paddingHorizontal: 20,
+    gap: 10,
+    marginBottom: 8,
+  },
   filters: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 8,
   },
-  list: {
-    gap: 8,
+  grid: {
+    paddingHorizontal: 20,
+    paddingBottom: 128,
+    gap: 10,
+  },
+  row: {
+    gap: 10,
+  },
+  tile: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+    padding: 10,
+    gap: 6,
+  },
+  image: {
+    width: '100%',
+  },
+  name: {
+    ...text.body,
+    fontSize: 14,
+    minHeight: 40,
   },
 });
