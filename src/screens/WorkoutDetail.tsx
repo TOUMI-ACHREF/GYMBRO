@@ -2,11 +2,13 @@ import { useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BODY_PARTS, EXERCISES, exerciseById, prettyLabel } from '../catalog';
-import { ExerciseMedia } from '../components/ExerciseMedia';
+import { ExercisePickList } from '../components/ExercisePickList';
 import { FilterDropdown } from '../components/FilterDropdown';
-import { Button, Card, Field, Header, Screen } from '../components/ui';
+import { BackButton, Button, Card, Field, Header, Screen } from '../components/ui';
 import { useGym } from '../store';
 import { colors, text } from '../theme';
+
+const PICK_LIMIT = 12;
 
 export function WorkoutDetail({
   id,
@@ -44,15 +46,13 @@ export function WorkoutDetail({
         exercise.name.toLowerCase().includes(needle) ||
         exercise.id.includes(needle);
       return partOk && queryOk;
-    }).slice(0, 24);
+    }).slice(0, PICK_LIMIT);
   }, [query, bodyPart]);
 
   if (!workout) {
     return (
       <Screen>
-        <Pressable onPress={onBack}>
-          <Text style={text.mute}>Back</Text>
-        </Pressable>
+        <BackButton onPress={onBack} />
         <Text style={text.body}>Workout not found.</Text>
       </Screen>
     );
@@ -97,9 +97,7 @@ export function WorkoutDetail({
 
   return (
     <Screen>
-      <Pressable onPress={onBack} hitSlop={8}>
-        <Text style={styles.back}>← Back</Text>
-      </Pressable>
+      <BackButton onPress={onBack} />
       <Header
         title="Edit workout"
         detail="Removing an exercise also drops it from logged sessions that used this workout."
@@ -116,23 +114,12 @@ export function WorkoutDetail({
 
       <FilterDropdown label="Body part" value={bodyPart} options={partOptions} onChange={setBodyPart} />
 
-      <View style={styles.rail}>
-        {matches.map((exercise) => {
-          const selected = exerciseIds.includes(exercise.id);
-          return (
-            <Pressable
-              key={exercise.id}
-              style={[styles.pick, selected && styles.pickOn]}
-              onPress={() => toggleExercise(exercise.id)}
-            >
-              <ExerciseMedia exercise={exercise} style={styles.pickImage} />
-              <Text style={styles.pickName} numberOfLines={2}>
-                {exercise.name}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <ExercisePickList
+        exercises={matches}
+        selectedIds={exerciseIds}
+        onToggle={toggleExercise}
+      />
+      <Text style={text.mute}>Showing up to {PICK_LIMIT} matches — refine search for more.</Text>
 
       <Card>
         <Text style={text.section}>In this workout</Text>
@@ -160,38 +147,6 @@ export function WorkoutDetail({
 }
 
 const styles = StyleSheet.create({
-  back: {
-    color: colors.accent,
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 4,
-  },
-  rail: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  pick: {
-    width: '31%',
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-    padding: 6,
-    gap: 4,
-  },
-  pickOn: {
-    borderColor: colors.accent,
-  },
-  pickImage: {
-    width: '100%',
-  },
-  pickName: {
-    ...text.mute,
-    fontSize: 11,
-    minHeight: 28,
-    color: colors.ink,
-  },
   line: {
     flexDirection: 'row',
     alignItems: 'center',

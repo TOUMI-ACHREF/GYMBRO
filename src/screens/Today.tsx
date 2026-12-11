@@ -88,7 +88,7 @@ export function Today({
   }
 
   return (
-    <Screen>
+    <Screen tabBar>
       <Header title={isToday ? 'Today' : 'Day log'} detail={formatLong(date)} />
 
       <View style={styles.dateRow}>

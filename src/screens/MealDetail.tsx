@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { FoodMedia } from '../components/FoodMedia';
-import { Button, Card, Field, Header, Screen } from '../components/ui';
+import { BackButton, Button, Card, Field, Header, Screen } from '../components/ui';
 import { foodById, formatMacros, macrosFromIngredients } from '../foodCatalog';
 import { formatDay } from '../format';
 import { useGym } from '../store';
@@ -34,9 +34,7 @@ export function MealDetail({
   if (!source) {
     return (
       <Screen>
-        <Pressable onPress={onBack}>
-          <Text style={text.mute}>Back</Text>
-        </Pressable>
+        <BackButton onPress={onBack} />
         <Text style={text.body}>Meal not found.</Text>
       </Screen>
     );
@@ -101,9 +99,7 @@ export function MealDetail({
 
   return (
     <Screen>
-      <Pressable onPress={onBack} hitSlop={8}>
-        <Text style={styles.back}>← Back</Text>
-      </Pressable>
+      <BackButton onPress={onBack} />
       <Header
         title={kind === 'logged' ? 'Edit meal' : 'Edit saved meal'}
         detail={kind === 'logged' && logged ? formatDay(logged.date) : 'Update ingredients and grams'}
@@ -174,12 +170,6 @@ export function MealDetail({
 }
 
 const styles = StyleSheet.create({
-  back: {
-    color: colors.accent,
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 4,
-  },
   row: {
     flexDirection: 'row',
     gap: 12,

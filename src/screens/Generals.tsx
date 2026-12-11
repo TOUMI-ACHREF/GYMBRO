@@ -137,14 +137,14 @@ export function Generals({
 
   if (!ready) {
     return (
-      <Screen>
+      <Screen tabBar>
         <Header eyebrow="GYMBRO" title="Generals" detail="Loading your saved progress…" />
       </Screen>
     );
   }
 
   return (
-    <Screen>
+    <Screen tabBar>
       <Header
         eyebrow="GYMBRO"
         title="Generals"

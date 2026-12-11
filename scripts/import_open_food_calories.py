@@ -158,7 +158,6 @@ def main() -> int:
                 "name": food["name"],
                 "category": food["category"],
                 "ingredients": food["ingredients"],
-                "cooking_method": food["cooking_method"],
                 "portion_grams": food["portion_grams"],
                 "serving_grams": food["serving_grams"],
                 "kcal": food["kcal"],

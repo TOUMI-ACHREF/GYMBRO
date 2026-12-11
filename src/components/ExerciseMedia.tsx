@@ -6,23 +6,22 @@ import type { Exercise } from '../types';
 
 export function ExerciseMedia({
   exercise,
-  prefer = 'start',
   style,
 }: {
   exercise?: Exercise | null;
-  prefer?: 'start' | 'peak';
   style?: StyleProp<ViewStyle>;
 }) {
-  const file =
-    prefer === 'peak'
-      ? exercise?.images.peak || exercise?.images.start
-      : exercise?.images.start || exercise?.images.peak;
-  const source = exerciseImage(file);
+  const source = exerciseImage(exercise?.images.start);
 
   return (
     <View style={[styles.frame, style]}>
       {source ? (
-        <Image source={source} style={styles.image} resizeMode="contain" />
+        <Image
+          source={source}
+          style={styles.image}
+          resizeMode="contain"
+          fadeDuration={0}
+        />
       ) : (
         <View style={styles.empty} />
       )}

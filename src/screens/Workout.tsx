@@ -2,13 +2,23 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BODY_PARTS, EXERCISES, exerciseById, prettyLabel } from '../catalog';
+import { CollapseSection } from '../components/CollapseSection';
 import { ExerciseMedia } from '../components/ExerciseMedia';
+import { ExercisePickList } from '../components/ExercisePickList';
 import { FilterDropdown } from '../components/FilterDropdown';
 import { Button, Card, Field, Header, Screen } from '../components/ui';
 import { useGym } from '../store';
 import { colors, text } from '../theme';
 
-export function Workout({ onOpenWorkout }: { onOpenWorkout: (id: string) => void }) {
+const PICK_LIMIT = 12;
+
+export function Workout({
+  onOpenWorkout,
+  onOpenExercises,
+}: {
+  onOpenWorkout: (id: string) => void;
+  onOpenExercises: () => void;
+}) {
   const { templates, addTemplate } = useGym();
   const [title, setTitle] = useState('');
   const [query, setQuery] = useState('');
@@ -33,7 +43,7 @@ export function Workout({ onOpenWorkout }: { onOpenWorkout: (id: string) => void
         exercise.name.toLowerCase().includes(needle) ||
         exercise.id.includes(needle);
       return partOk && queryOk;
-    }).slice(0, 24);
+    }).slice(0, PICK_LIMIT);
   }, [query, bodyPart]);
 
   function toggleExercise(exerciseId: string) {
@@ -59,114 +69,92 @@ export function Workout({ onOpenWorkout }: { onOpenWorkout: (id: string) => void
   }
 
   return (
-    <Screen>
+    <Screen tabBar>
       <Header
         title="Workout"
-        detail="Save exercise lists only. Sets, reps and kg are filled when you log a day."
+        detail="Saved plans first. Build a new one when you need it."
       />
 
-      <Field value={title} onChangeText={setTitle} placeholder="Workout name" />
-      <Field
-        value={query}
-        onChangeText={setQuery}
-        placeholder="Search exercises to add"
-        autoCapitalize="none"
-        autoCorrect={false}
-      />
-
-      <FilterDropdown
-        label="Body part"
-        value={bodyPart}
-        options={partOptions}
-        onChange={setBodyPart}
-      />
-
-      <View style={styles.rail}>
-        {matches.map((exercise) => {
-          const selected = exerciseIds.includes(exercise.id);
+      <CollapseSection title="Saved workouts" count={templates.length} defaultOpen>
+        {templates.length === 0 ? (
+          <Text style={text.mute}>No workouts yet — create one below.</Text>
+        ) : null}
+        {templates.map((template) => {
+          const first = exerciseById(template.exerciseIds[0]);
           return (
-            <Pressable
-              key={exercise.id}
-              style={[styles.pick, selected && styles.pickOn]}
-              onPress={() => toggleExercise(exercise.id)}
-            >
-              <ExerciseMedia exercise={exercise} style={styles.pickImage} />
-              <Text style={styles.pickName} numberOfLines={2}>
-                {exercise.name}
-              </Text>
-            </Pressable>
+            <Card key={template.id} onPress={() => onOpenWorkout(template.id)}>
+              <View style={styles.cardRow}>
+                <ExerciseMedia exercise={first} style={styles.cardImage} />
+                <View style={styles.flex}>
+                  <Text style={text.body}>{template.title}</Text>
+                  <Text style={text.mute}>
+                    {template.exerciseIds.length} exercises · tap to edit
+                  </Text>
+                </View>
+              </View>
+            </Card>
           );
         })}
-      </View>
+      </CollapseSection>
 
-      {exerciseIds.length > 0 ? (
-        <Card>
-          <Text style={text.section}>In this workout</Text>
-          {exerciseIds.map((exerciseId) => (
-            <View key={exerciseId} style={styles.line}>
-              <Text style={[text.body, styles.flex]}>
-                {exerciseById(exerciseId)?.name ?? exerciseId}
-              </Text>
-              <Pressable onPress={() => toggleExercise(exerciseId)} hitSlop={8}>
-                <Text style={text.mute}>Remove</Text>
-              </Pressable>
-            </View>
-          ))}
-        </Card>
-      ) : null}
+      <CollapseSection
+        title="Create workout"
+        count={exerciseIds.length || undefined}
+        defaultOpen={templates.length === 0}
+      >
+        <Field value={title} onChangeText={setTitle} placeholder="Workout name" />
+        <Field
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search exercises to add"
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Button label="Save workout" onPress={save} disabled={exerciseIds.length === 0} />
+        <FilterDropdown
+          label="Body part"
+          value={bodyPart}
+          options={partOptions}
+          onChange={setBodyPart}
+        />
 
-      <Text style={[text.section, styles.gap]}>Saved workouts</Text>
-      {templates.length === 0 ? <Text style={text.mute}>No workouts yet.</Text> : null}
-      {templates.map((template) => {
-        const first = exerciseById(template.exerciseIds[0]);
-        return (
-          <Card key={template.id} onPress={() => onOpenWorkout(template.id)}>
-            <View style={styles.cardRow}>
-              <ExerciseMedia exercise={first} style={styles.cardImage} />
-              <View style={styles.flex}>
-                <Text style={text.body}>{template.title}</Text>
-                <Text style={text.mute}>
-                  {template.exerciseIds.length} exercises · tap to edit
+        <ExercisePickList
+          exercises={matches}
+          selectedIds={exerciseIds}
+          onToggle={toggleExercise}
+        />
+        <Text style={text.mute}>Showing up to {PICK_LIMIT} matches — refine search for more.</Text>
+
+        {exerciseIds.length > 0 ? (
+          <Card>
+            <Text style={text.section}>In this workout</Text>
+            {exerciseIds.map((exerciseId) => (
+              <View key={exerciseId} style={styles.line}>
+                <Text style={[text.body, styles.flex]}>
+                  {exerciseById(exerciseId)?.name ?? exerciseId}
                 </Text>
+                <Pressable onPress={() => toggleExercise(exerciseId)} hitSlop={8}>
+                  <Text style={text.mute}>Remove</Text>
+                </Pressable>
               </View>
-            </View>
+            ))}
           </Card>
-        );
-      })}
+        ) : null}
+
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        <Button label="Save workout" onPress={save} disabled={exerciseIds.length === 0} />
+      </CollapseSection>
+
+      <Card style={styles.catalogCard}>
+        <Text style={text.section}>Exercise catalog</Text>
+        <Text style={text.mute}>Browse every movement, form cues, and muscle tags.</Text>
+        <Button label="Workout set" onPress={onOpenExercises} />
+      </Card>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  rail: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  pick: {
-    width: '31%',
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-    padding: 6,
-    gap: 4,
-  },
-  pickOn: {
-    borderColor: colors.accent,
-  },
-  pickImage: {
-    width: '100%',
-  },
-  pickName: {
-    ...text.mute,
-    fontSize: 11,
-    minHeight: 28,
-    color: colors.ink,
-  },
   line: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -189,7 +177,8 @@ const styles = StyleSheet.create({
     color: colors.danger,
     fontSize: 13,
   },
-  gap: {
-    marginTop: 12,
+  catalogCard: {
+    marginTop: 4,
+    gap: 10,
   },
 });

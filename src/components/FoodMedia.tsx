@@ -6,13 +6,17 @@ import type { Food } from '../types';
 export function FoodMedia({
   food,
   style,
+  size = 'md',
 }: {
   food?: Food | null;
   style?: StyleProp<ViewStyle>;
+  size?: 'sm' | 'md' | 'lg';
 }) {
+  const emojiSize = size === 'sm' ? 28 : size === 'lg' ? 56 : 40;
+
   return (
     <View style={[styles.frame, style]}>
-      <Text style={styles.emoji}>{food?.emoji || '🍽️'}</Text>
+      <Text style={[styles.emoji, { fontSize: emojiSize }]}>{food?.emoji || '🍽️'}</Text>
     </View>
   );
 }
@@ -29,8 +33,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   emoji: {
-    fontSize: 68,
     textAlign: 'center',
   },
 });
-

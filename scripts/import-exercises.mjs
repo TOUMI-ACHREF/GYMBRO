@@ -18,30 +18,22 @@ const raw = JSON.parse(fs.readFileSync(path.join(srcRoot, 'exercises.json'), 'ut
 
 const exercises = raw.exercises.map((ex) => {
   const flat = ex.images?.flat || {};
-  const start = flat.start || flat.main || null;
-  const peak = flat.peak || null;
+  // Prefer start/main; only fall back to peak when no start exists.
+  const start = flat.start || flat.main || flat.peak || null;
   return {
     id: ex.id,
     name: ex.name_en,
     description: ex.description_en || '',
     category: ex.category,
-    forceType: ex.force_type || null,
-    mechanic: ex.mechanic || null,
     difficulty: ex.difficulty || null,
     bodyPart: ex.body_part || null,
     equipment: ex.equipment || (ex.is_bodyweight ? 'bodyweight' : null),
     primaryMuscles: ex.primary_muscles || [],
     secondaryMuscles: ex.secondary_muscles || [],
-    goals: ex.goals || [],
-    tags: ex.tags || [],
-    unilateral: !!ex.is_unilateral,
-    bodyweight: !!ex.is_bodyweight,
     instructions: ex.instructions_en || [],
     tips: ex.tips_en || [],
-    met: typeof ex.met === 'number' ? ex.met : null,
     images: {
       start: start ? path.basename(start) : null,
-      peak: peak ? path.basename(peak) : null,
     },
   };
 });
@@ -52,7 +44,6 @@ const outJson = {
   count: exercises.length,
   categories: [...new Set(exercises.map((e) => e.category))].sort(),
   bodyParts: [...new Set(exercises.map((e) => e.bodyPart).filter(Boolean))].sort(),
-  difficulties: [...new Set(exercises.map((e) => e.difficulty).filter(Boolean))].sort(),
   exercises,
 };
 
@@ -64,7 +55,6 @@ console.log('exercises', exercises.length);
 const needed = new Set();
 for (const ex of exercises) {
   if (ex.images.start) needed.add(ex.images.start);
-  if (ex.images.peak) needed.add(ex.images.peak);
 }
 
 let copied = 0;

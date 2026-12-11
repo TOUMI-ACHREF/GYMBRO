@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 
-import { macrosFromIngredients, pickFoodByName } from './foodCatalog';
+import { macrosFromIngredients } from './foodCatalog';
 import { todayKey, type WeekStartsOn } from './format';
 import { defaultMuscleTargets, type MuscleTargets } from './muscles';
 import {
@@ -32,6 +32,10 @@ import type {
   WorkoutBlock,
   WorkoutTemplate,
 } from './types';
+
+/** Old demo templates — stripped once from persisted data. */
+const LEGACY_SEED_WORKOUT_IDS = new Set(['t-push', 't-pull']);
+const LEGACY_SEED_MEAL_IDS = new Set(['mt-banana', 'mt-chicken-rice']);
 
 type TemplateInput = {
   title: string;
@@ -111,45 +115,6 @@ function syncSessionBlocks(session: Session, exerciseIds: string[]): Session {
   };
 }
 
-const seedTemplates: WorkoutTemplate[] = [
-  {
-    id: 't-push',
-    title: 'Push',
-    exerciseIds: ['bench-press', 'ohp', 'incline-db-press'],
-  },
-  {
-    id: 't-pull',
-    title: 'Pull',
-    exerciseIds: ['pull-up', 'barbell-row', 'face-pull'],
-  },
-];
-
-function buildSeedMealTemplates(): MealTemplate[] {
-  const banana = pickFoodByName('Banana');
-  const chicken = pickFoodByName('Roasted chicken breast', 'Roast chicken (whole)');
-  const rice = pickFoodByName('White rice (cooked)', 'Basmati rice (cooked)');
-  const templates: MealTemplate[] = [];
-
-  if (banana) {
-    templates.push({
-      id: 'mt-banana',
-      name: banana.name,
-      ingredients: [{ foodId: banana.id, grams: banana.servingGrams || banana.portionGrams }],
-    });
-  }
-  if (chicken && rice) {
-    templates.push({
-      id: 'mt-chicken-rice',
-      name: 'Chicken and rice',
-      ingredients: [
-        { foodId: chicken.id, grams: Math.round(chicken.servingGrams || 150) },
-        { foodId: rice.id, grams: Math.round(rice.servingGrams || 200) },
-      ],
-    });
-  }
-  return templates;
-}
-
 const defaultGoals: NutritionGoals = {
   kcal: 2500,
   protein: 160,
@@ -173,8 +138,8 @@ export function GymProvider({ children }: { children: ReactNode }) {
   const [muscleTargets, setMuscleTargets] = useState<MuscleTargets>(() => defaultMuscleTargets(2));
   const [weekStartsOn, setWeekStartsOn] = useState<WeekStartsOn>(1);
   const [restDays, setRestDays] = useState<string[]>([]);
-  const [templates, setTemplates] = useState(seedTemplates);
-  const [mealTemplates, setMealTemplates] = useState(buildSeedMealTemplates);
+  const [templates, setTemplates] = useState<WorkoutTemplate[]>([]);
+  const [mealTemplates, setMealTemplates] = useState<MealTemplate[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [meals, setMeals] = useState<Meal[]>([]);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -191,8 +156,12 @@ export function GymProvider({ children }: { children: ReactNode }) {
         setWeekStartsOn(normalizeWeekStartsOn(saved.weekStartsOn));
         setRestDays(normalizeRestDays(saved.restDays));
         setSelectedDate(saved.selectedDate || todayKey());
-        setTemplates(saved.templates?.length ? saved.templates : seedTemplates);
-        setMealTemplates(saved.mealTemplates?.length ? saved.mealTemplates : buildSeedMealTemplates());
+        setTemplates(
+          (saved.templates ?? []).filter((item) => !LEGACY_SEED_WORKOUT_IDS.has(item.id)),
+        );
+        setMealTemplates(
+          (saved.mealTemplates ?? []).filter((item) => !LEGACY_SEED_MEAL_IDS.has(item.id)),
+        );
         setSessions(saved.sessions ?? []);
         setMeals(saved.meals ?? []);
       }

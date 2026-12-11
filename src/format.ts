@@ -48,6 +48,32 @@ export function weekKeys(anchor = new Date(), weekStartsOn: WeekStartsOn = 1) {
   });
 }
 
+export function weekStartKey(anchor = new Date(), weekStartsOn: WeekStartsOn = 1) {
+  return weekKeys(anchor, weekStartsOn)[0];
+}
+
+/** Short range label, e.g. "3–9 Mar 2026". */
+export function formatWeekRange(startKey: string) {
+  const start = parseKey(startKey);
+  const end = parseKey(shiftDateKey(startKey, 6));
+  const sameMonth =
+    start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear();
+  if (sameMonth) {
+    return `${start.getDate()}–${end.toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    })}`;
+  }
+  const startLabel = start.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const endLabel = end.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+  return `${startLabel} – ${endLabel}`;
+}
+
 export function shiftDateKey(key: string, days: number) {
   return shiftKey(days, parseKey(key));
 }

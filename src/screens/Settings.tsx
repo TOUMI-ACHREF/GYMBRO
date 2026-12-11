@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { bmiLabel, bmiTone, calcBmi } from '../bmi';
-import { Button, Card, Chip, Field, Header, Screen } from '../components/ui';
+import { BackButton, Button, Card, Chip, Field, Header, Screen } from '../components/ui';
 import { WEEKDAY_OPTIONS, type WeekStartsOn } from '../format';
 import {
   MUSCLE_LABELS,
@@ -100,9 +100,7 @@ export function Settings({ onBack }: { onBack: () => void }) {
 
   return (
     <Screen>
-      <Pressable onPress={onBack} hitSlop={8}>
-        <Text style={styles.back}>← Back</Text>
-      </Pressable>
+      <BackButton onPress={onBack} />
       <Header title="Settings" detail="Profile, goals, and local storage." />
 
       <Card>
@@ -217,12 +215,6 @@ export function Settings({ onBack }: { onBack: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  back: {
-    color: colors.accent,
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 4,
-  },
   row: {
     flexDirection: 'row',
     gap: 8,

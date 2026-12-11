@@ -1,13 +1,22 @@
 import { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BODY_PARTS, CATEGORIES, EXERCISES, prettyLabel } from '../catalog';
 import { ExerciseMedia } from '../components/ExerciseMedia';
 import { FilterDropdown } from '../components/FilterDropdown';
-import { Field, Header, topInset } from '../components/ui';
+import { BackButton, Field, Header } from '../components/ui';
+import { stackScreenBottomPadding } from '../layout';
 import { colors, text } from '../theme';
 
-export function Exercises({ onOpenExercise }: { onOpenExercise: (id: string) => void }) {
+export function Exercises({
+  onOpenExercise,
+  onBack,
+}: {
+  onOpenExercise: (id: string) => void;
+  onBack?: () => void;
+}) {
+  const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [bodyPart, setBodyPart] = useState('all');
@@ -43,9 +52,13 @@ export function Exercises({ onOpenExercise }: { onOpenExercise: (id: string) => 
   }, [category, bodyPart, needle]);
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { paddingTop: Math.max(insets.top, 0) + 12 }]}>
       <View style={styles.top}>
-        <Header title="Exercises" detail={`${list.length} movements in the local catalog.`} />
+        {onBack ? <BackButton onPress={onBack} /> : null}
+        <Header
+          title="Workout set"
+          detail={`${list.length} movements in the local catalog.`}
+        />
         <Field
           value={query}
           onChangeText={setQuery}
@@ -60,12 +73,14 @@ export function Exercises({ onOpenExercise }: { onOpenExercise: (id: string) => 
             value={category}
             options={categoryOptions}
             onChange={setCategory}
+            style={styles.filter}
           />
           <FilterDropdown
             label="Body part"
             value={bodyPart}
             options={bodyOptions}
             onChange={setBodyPart}
+            style={styles.filter}
           />
         </View>
       </View>
@@ -75,8 +90,16 @@ export function Exercises({ onOpenExercise }: { onOpenExercise: (id: string) => 
         keyExtractor={(item) => item.id}
         numColumns={2}
         columnWrapperStyle={styles.row}
-        contentContainerStyle={styles.grid}
+        contentContainerStyle={[
+          styles.grid,
+          { paddingBottom: stackScreenBottomPadding(insets.bottom) },
+        ]}
         showsVerticalScrollIndicator={false}
+        initialNumToRender={8}
+        maxToRenderPerBatch={8}
+        windowSize={5}
+        removeClippedSubviews
+        updateCellsBatchingPeriod={50}
         ListEmptyComponent={<Text style={text.mute}>Nothing matches.</Text>}
         renderItem={({ item }) => (
           <Pressable style={styles.tile} onPress={() => onOpenExercise(item.id)}>
@@ -98,7 +121,6 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.bg,
-    paddingTop: topInset,
   },
   top: {
     paddingHorizontal: 20,
@@ -109,9 +131,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
   },
+  filter: {
+    flex: 1,
+  },
   grid: {
     paddingHorizontal: 20,
-    paddingBottom: 128,
     gap: 10,
   },
   row: {

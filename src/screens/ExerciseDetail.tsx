@@ -1,9 +1,9 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
 import { exerciseById, prettyLabel } from '../catalog';
 import { ExerciseMedia } from '../components/ExerciseMedia';
-import { Header, Screen } from '../components/ui';
-import { colors, text } from '../theme';
+import { BackButton, Header, Screen } from '../components/ui';
+import { text } from '../theme';
 
 export function ExerciseDetail({ id, onBack }: { id: string; onBack: () => void }) {
   const exercise = exerciseById(id);
@@ -11,9 +11,7 @@ export function ExerciseDetail({ id, onBack }: { id: string; onBack: () => void 
   if (!exercise) {
     return (
       <Screen>
-        <Pressable onPress={onBack}>
-          <Text style={text.mute}>Back</Text>
-        </Pressable>
+        <BackButton onPress={onBack} />
         <Text style={text.body}>Exercise not found.</Text>
       </Screen>
     );
@@ -21,15 +19,16 @@ export function ExerciseDetail({ id, onBack }: { id: string; onBack: () => void 
 
   return (
     <Screen>
-      <Pressable onPress={onBack} hitSlop={8}>
-        <Text style={styles.back}>← Back</Text>
-      </Pressable>
-      <Header title={exercise.name} detail={[exercise.equipment, exercise.difficulty].filter(Boolean).map((v) => prettyLabel(String(v))).join(' · ')} />
+      <BackButton onPress={onBack} />
+      <Header
+        title={exercise.name}
+        detail={[exercise.equipment, exercise.difficulty]
+          .filter(Boolean)
+          .map((value) => prettyLabel(String(value)))
+          .join(' · ')}
+      />
 
-      <View style={styles.mediaRow}>
-        <ExerciseMedia exercise={exercise} prefer="start" style={styles.media} />
-        {exercise.images.peak ? <ExerciseMedia exercise={exercise} prefer="peak" style={styles.media} /> : null}
-      </View>
+      <ExerciseMedia exercise={exercise} style={styles.media} />
 
       {exercise.description ? <Text style={text.body}>{exercise.description}</Text> : null}
 
@@ -67,18 +66,10 @@ export function ExerciseDetail({ id, onBack }: { id: string; onBack: () => void 
 }
 
 const styles = StyleSheet.create({
-  back: {
-    color: colors.accent,
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 4,
-  },
-  mediaRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
   media: {
-    flex: 1,
+    width: '100%',
+    maxWidth: 320,
+    alignSelf: 'center',
   },
   gap: {
     marginTop: 8,

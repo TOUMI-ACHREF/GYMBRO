@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text } from 'react-native';
+import { Alert, StyleSheet, Text } from 'react-native';
 
 import { ExerciseGrid } from '../components/ExerciseGrid';
-import { Button, Header, Screen } from '../components/ui';
+import { BackButton, Button, Header, Screen } from '../components/ui';
 import { formatLong } from '../format';
 import { useGym } from '../store';
 import { colors, text } from '../theme';
@@ -45,9 +45,7 @@ export function SessionDetail({
   if (!session) {
     return (
       <Screen>
-        <Pressable onPress={onBack}>
-          <Text style={text.mute}>Back</Text>
-        </Pressable>
+        <BackButton onPress={onBack} />
         <Text style={text.body}>Session not found.</Text>
       </Screen>
     );
@@ -118,9 +116,7 @@ export function SessionDetail({
 
   return (
     <Screen>
-      <Pressable onPress={onBack} hitSlop={8}>
-        <Text style={styles.back}>← Back</Text>
-      </Pressable>
+      <BackButton onPress={onBack} />
       <Header title={session.title} detail={`${formatLong(session.date)} · edit sets, reps and kg`} />
 
       <ExerciseGrid
@@ -140,12 +136,6 @@ export function SessionDetail({
 }
 
 const styles = StyleSheet.create({
-  back: {
-    color: colors.accent,
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 4,
-  },
   error: {
     color: colors.danger,
     fontSize: 13,

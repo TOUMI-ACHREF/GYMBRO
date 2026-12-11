@@ -4,7 +4,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -12,20 +11,33 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { stackScreenBottomPadding, tabScreenBottomPadding } from '../layout';
 import { colors, text } from '../theme';
-
-export const topInset = Platform.OS === 'android' ? (StatusBar.currentHeight ?? 24) + 12 : 60;
 
 export function Screen({
   children,
   scroll = true,
+  tabBar = false,
 }: {
   children: ReactNode;
   scroll?: boolean;
+  /** Leave room for the floating tab bar on main tabs. */
+  tabBar?: boolean;
 }) {
+  const insets = useSafeAreaInsets();
+  const paddingTop = Math.max(insets.top, 0) + 12;
+  const paddingBottom = tabBar
+    ? tabScreenBottomPadding(insets.bottom)
+    : stackScreenBottomPadding(insets.bottom);
+
   if (!scroll) {
-    return <View style={[styles.screen, styles.padded]}>{children}</View>;
+    return (
+      <View style={[styles.screen, { paddingTop, paddingHorizontal: 20, paddingBottom }]}>
+        {children}
+      </View>
+    );
   }
 
   return (
@@ -36,7 +48,10 @@ export function Screen({
       <ScrollView
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop, paddingBottom },
+        ]}
       >
         {children}
       </ScrollView>
@@ -138,20 +153,28 @@ export function Chip({
   );
 }
 
+/** Uniform top-left back control for stack screens. */
+export function BackButton({
+  onPress,
+  label = 'Back',
+}: {
+  onPress: () => void;
+  label?: string;
+}) {
+  return (
+    <Pressable onPress={onPress} hitSlop={8} style={styles.backButton}>
+      <Text style={styles.backButtonLabel}>← {label}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.bg,
   },
-  padded: {
-    paddingTop: topInset,
-    paddingHorizontal: 20,
-    paddingBottom: 108,
-  },
   content: {
-    paddingTop: topInset,
     paddingHorizontal: 20,
-    paddingBottom: 128,
     gap: 12,
   },
   header: {
@@ -228,6 +251,23 @@ const styles = StyleSheet.create({
   },
   chipLabelOn: {
     color: '#14140C',
+    fontWeight: '600',
+  },
+  backButton: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 12,
+    minHeight: 40,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  backButtonLabel: {
+    color: colors.ink,
+    fontSize: 14,
     fontWeight: '600',
   },
 });

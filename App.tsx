@@ -1,11 +1,19 @@
 import { useState } from 'react';
-import { Platform, Pressable, StatusBar as RNStatusBar, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import {
+  SafeAreaProvider,
+  initialWindowMetrics,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 
 import { ExerciseDetail } from './src/screens/ExerciseDetail';
 import { Exercises } from './src/screens/Exercises';
+import { FoodDetail } from './src/screens/FoodDetail';
+import { Foods } from './src/screens/Foods';
 import { Generals } from './src/screens/Generals';
+import { History } from './src/screens/History';
 import { MealDetail } from './src/screens/MealDetail';
 import { Meals } from './src/screens/Meals';
 import { SessionDetail } from './src/screens/SessionDetail';
@@ -14,39 +22,50 @@ import { Today } from './src/screens/Today';
 import { Workout } from './src/screens/Workout';
 import { WorkoutDetail } from './src/screens/WorkoutDetail';
 import { GymProvider } from './src/store';
+import { TAB_BAR_HEIGHT, tabBarBottom } from './src/layout';
 import { colors } from './src/theme';
 import type { TabId } from './src/types';
 
 type Stack =
   | { name: 'tabs' }
   | { name: 'settings' }
+  | { name: 'exercises' }
+  | { name: 'foods' }
   | { name: 'session'; id: string }
   | { name: 'workout'; id: string }
   | { name: 'meal'; id: string; kind: 'logged' | 'template' }
+  | { name: 'food'; id: string }
   | {
       name: 'exercise';
       id: string;
-      back?: 'session' | 'workout' | 'tabs';
+      back?: 'session' | 'workout' | 'exercises' | 'tabs';
       sessionId?: string;
       workoutId?: string;
     };
 
 const TABS: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: 'generals', label: 'Generals', icon: 'calendar-outline' },
-  { id: 'exercises', label: 'Exercises', icon: 'barbell-outline' },
+  { id: 'history', label: 'History', icon: 'time-outline' },
   { id: 'today', label: 'Today', icon: 'flash-outline' },
   { id: 'workout', label: 'Workout', icon: 'construct-outline' },
   { id: 'meals', label: 'Meals', icon: 'restaurant-outline' },
 ];
 
-const settingsTop = Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? 24) + 8 : 52;
-
-export default function App() {
+function AppShell() {
+  const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<TabId>('generals');
   const [stack, setStack] = useState<Stack>({ name: 'tabs' });
 
   function openSettings() {
     setStack({ name: 'settings' });
+  }
+
+  function openExercises() {
+    setStack({ name: 'exercises' });
+  }
+
+  function openFoods() {
+    setStack({ name: 'foods' });
   }
 
   function openSession(id: string) {
@@ -61,14 +80,24 @@ export default function App() {
     setStack({ name: 'meal', id, kind });
   }
 
+  function openFood(id: string) {
+    setStack({ name: 'food', id });
+  }
+
   function openExercise(
     id: string,
-    from?: { sessionId?: string; workoutId?: string },
+    from?: { sessionId?: string; workoutId?: string; fromExercises?: boolean },
   ) {
     setStack({
       name: 'exercise',
       id,
-      back: from?.sessionId ? 'session' : from?.workoutId ? 'workout' : 'tabs',
+      back: from?.sessionId
+        ? 'session'
+        : from?.workoutId
+          ? 'workout'
+          : from?.fromExercises
+            ? 'exercises'
+            : 'tabs',
       sessionId: from?.sessionId,
       workoutId: from?.workoutId,
     });
@@ -83,111 +112,160 @@ export default function App() {
       setStack({ name: 'workout', id: stack.workoutId });
       return;
     }
+    if (stack.name === 'exercise' && stack.back === 'exercises') {
+      setStack({ name: 'exercises' });
+      return;
+    }
+    if (stack.name === 'food') {
+      setStack({ name: 'foods' });
+      return;
+    }
     setStack({ name: 'tabs' });
   }
 
   return (
-    <GymProvider>
-      <View style={styles.root}>
-        {stack.name === 'tabs' ? (
-          <>
-            <View style={[StyleSheet.absoluteFill, tab !== 'generals' && styles.hidden]}>
+    <View style={styles.root}>
+      {stack.name === 'tabs' ? (
+        <>
+          <View style={StyleSheet.absoluteFill}>
+            {tab === 'generals' ? (
               <Generals
                 onOpenSession={openSession}
                 onOpenMeal={(id) => openMeal(id, 'logged')}
                 onOpenSettings={openSettings}
               />
-            </View>
-            <View style={[StyleSheet.absoluteFill, tab !== 'exercises' && styles.hidden]}>
-              <Exercises onOpenExercise={(id) => openExercise(id)} />
-            </View>
-            <View style={[StyleSheet.absoluteFill, tab !== 'today' && styles.hidden]}>
+            ) : null}
+            {tab === 'history' ? (
+              <History
+                onOpenSession={openSession}
+                onOpenMeal={(id) => openMeal(id, 'logged')}
+                onOpenWorkout={() => setTab('workout')}
+                onOpenMeals={() => setTab('meals')}
+              />
+            ) : null}
+            {tab === 'today' ? (
               <Today
                 onOpenSession={openSession}
                 onOpenMeal={(id) => openMeal(id, 'logged')}
                 onOpenWorkout={() => setTab('workout')}
                 onOpenMeals={() => setTab('meals')}
               />
-            </View>
-            <View style={[StyleSheet.absoluteFill, tab !== 'workout' && styles.hidden]}>
-              <Workout onOpenWorkout={openWorkout} />
-            </View>
-            <View style={[StyleSheet.absoluteFill, tab !== 'meals' && styles.hidden]}>
+            ) : null}
+            {tab === 'workout' ? (
+              <Workout onOpenWorkout={openWorkout} onOpenExercises={openExercises} />
+            ) : null}
+            {tab === 'meals' ? (
               <Meals
                 onOpenMeal={(id) => openMeal(id, 'logged')}
                 onOpenTemplate={(id) => openMeal(id, 'template')}
+                onOpenFoods={openFoods}
               />
-            </View>
-
-            <Pressable style={styles.settingsBtn} onPress={openSettings} hitSlop={8}>
-              <Ionicons name="settings-outline" size={20} color={colors.ink} />
-            </Pressable>
-
-            <View style={styles.bar}>
-              {TABS.map((item) => {
-                const active = tab === item.id;
-                return (
-                  <Pressable
-                    key={item.id}
-                    style={[styles.tab, active && styles.tabOn]}
-                    onPress={() => setTab(item.id)}
-                  >
-                    <Ionicons
-                      name={item.icon}
-                      size={18}
-                      color={active ? '#14140C' : colors.mute}
-                    />
-                    <Text style={[styles.tabLabel, active && styles.tabLabelOn]} numberOfLines={1}>
-                      {item.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </>
-        ) : null}
-
-        {stack.name === 'settings' ? (
-          <View style={StyleSheet.absoluteFill}>
-            <Settings onBack={goBack} />
+            ) : null}
           </View>
-        ) : null}
 
-        {stack.name === 'session' ? (
-          <View style={StyleSheet.absoluteFill}>
-            <SessionDetail
-              id={stack.id}
-              onBack={goBack}
-              onOpenExercise={(exerciseId) => openExercise(exerciseId, { sessionId: stack.id })}
-            />
+          <Pressable
+            style={[styles.settingsBtn, { top: Math.max(insets.top, 0) + 8 }]}
+            onPress={openSettings}
+            hitSlop={8}
+          >
+            <Ionicons name="settings-outline" size={20} color={colors.ink} />
+          </Pressable>
+
+          <View style={[styles.bar, { bottom: tabBarBottom(insets.bottom), height: TAB_BAR_HEIGHT }]}>
+            {TABS.map((item) => {
+              const active = tab === item.id;
+              return (
+                <Pressable
+                  key={item.id}
+                  style={[styles.tab, active && styles.tabOn]}
+                  onPress={() => setTab(item.id)}
+                >
+                  <Ionicons
+                    name={item.icon}
+                    size={18}
+                    color={active ? '#14140C' : colors.mute}
+                  />
+                  <Text style={[styles.tabLabel, active && styles.tabLabelOn]} numberOfLines={1}>
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
-        ) : null}
+        </>
+      ) : null}
 
-        {stack.name === 'workout' ? (
-          <View style={StyleSheet.absoluteFill}>
-            <WorkoutDetail
-              id={stack.id}
-              onBack={goBack}
-              onOpenExercise={(exerciseId) => openExercise(exerciseId, { workoutId: stack.id })}
-            />
-          </View>
-        ) : null}
+      {stack.name === 'settings' ? (
+        <View style={StyleSheet.absoluteFill}>
+          <Settings onBack={goBack} />
+        </View>
+      ) : null}
 
-        {stack.name === 'meal' ? (
-          <View style={StyleSheet.absoluteFill}>
-            <MealDetail id={stack.id} kind={stack.kind} onBack={goBack} />
-          </View>
-        ) : null}
+      {stack.name === 'exercises' ? (
+        <View style={StyleSheet.absoluteFill}>
+          <Exercises
+            onBack={goBack}
+            onOpenExercise={(id) => openExercise(id, { fromExercises: true })}
+          />
+        </View>
+      ) : null}
 
-        {stack.name === 'exercise' ? (
-          <View style={StyleSheet.absoluteFill}>
-            <ExerciseDetail id={stack.id} onBack={goBack} />
-          </View>
-        ) : null}
+      {stack.name === 'foods' ? (
+        <View style={StyleSheet.absoluteFill}>
+          <Foods onBack={goBack} onOpenFood={openFood} />
+        </View>
+      ) : null}
 
-        <StatusBar style="light" />
-      </View>
-    </GymProvider>
+      {stack.name === 'session' ? (
+        <View style={StyleSheet.absoluteFill}>
+          <SessionDetail
+            id={stack.id}
+            onBack={goBack}
+            onOpenExercise={(exerciseId) => openExercise(exerciseId, { sessionId: stack.id })}
+          />
+        </View>
+      ) : null}
+
+      {stack.name === 'workout' ? (
+        <View style={StyleSheet.absoluteFill}>
+          <WorkoutDetail
+            id={stack.id}
+            onBack={goBack}
+            onOpenExercise={(exerciseId) => openExercise(exerciseId, { workoutId: stack.id })}
+          />
+        </View>
+      ) : null}
+
+      {stack.name === 'meal' ? (
+        <View style={StyleSheet.absoluteFill}>
+          <MealDetail id={stack.id} kind={stack.kind} onBack={goBack} />
+        </View>
+      ) : null}
+
+      {stack.name === 'food' ? (
+        <View style={StyleSheet.absoluteFill}>
+          <FoodDetail id={stack.id} onBack={goBack} />
+        </View>
+      ) : null}
+
+      {stack.name === 'exercise' ? (
+        <View style={StyleSheet.absoluteFill}>
+          <ExerciseDetail id={stack.id} onBack={goBack} />
+        </View>
+      ) : null}
+
+      <StatusBar style="light" />
+    </View>
+  );
+}
+
+export default function App() {
+  return (
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+      <GymProvider>
+        <AppShell />
+      </GymProvider>
+    </SafeAreaProvider>
   );
 }
 
@@ -196,12 +274,8 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.bg,
   },
-  hidden: {
-    display: 'none',
-  },
   settingsBtn: {
     position: 'absolute',
-    top: settingsTop,
     right: 16,
     width: 40,
     height: 40,
@@ -217,8 +291,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 10,
     right: 10,
-    bottom: Platform.OS === 'ios' ? 24 : 12,
-    height: 64,
     borderRadius: 20,
     borderWidth: 1,
     borderColor: colors.line,

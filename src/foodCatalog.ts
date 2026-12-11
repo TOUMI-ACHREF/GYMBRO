@@ -11,8 +11,7 @@ type FoodFile = {
     id: string;
     name: string;
     category: string;
-    ingredients: string;
-    cooking_method: string;
+    ingredients?: string;
     portion_grams: number;
     serving_grams?: number;
     kcal: number;
@@ -34,7 +33,6 @@ export const FOODS: Food[] = data.foods.map((food) => {
     name: food.name,
     category: food.category,
     ingredients: food.ingredients || '',
-    cookingMethod: food.cooking_method || '',
     portionGrams,
     servingGrams,
     kcal: food.kcal,
