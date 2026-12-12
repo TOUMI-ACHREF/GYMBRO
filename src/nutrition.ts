@@ -1,5 +1,5 @@
 import { addNutrition, emptyNutrition, macrosFromIngredients } from './foodCatalog';
-import type { Meal, Nutrition, NutritionGoals } from './types';
+import type { Meal, Nutrition } from './types';
 
 export function mealsOnDate(meals: Meal[], date: string) {
   return meals.filter((meal) => meal.date === date);

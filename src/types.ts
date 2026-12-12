@@ -55,28 +55,33 @@ export type Food = {
   id: string;
   name: string;
   category: string;
-  /** Free-text notes used for search only. */
-  ingredients: string;
-  /** Gram basis for kcal / P / C / F (always 100 for open-food-calories). */
-  portionGrams: number;
-  /** Suggested default grams when adding to a meal. */
-  servingGrams: number;
+  /** Label for one measure unit, e.g. "1 cup". */
+  measure: string;
+  /** Grams for one measure. */
+  measureGrams: number;
+  /** Nutrition for one measure. */
   kcal: number;
   protein: number;
   carbs: number;
   fat: number;
-  emoji: string;
 };
 
+export type IngredientMode = 'measure' | 'grams';
+
+/** One food line in a meal: either N measures, or custom grams. */
 export type MealIngredient = {
   foodId: string;
-  grams: number;
+  mode: IngredientMode;
+  /** Measure count, or grams, depending on mode. */
+  amount: number;
 };
 
 export type MealTemplate = {
   id: string;
   name: string;
   ingredients: MealIngredient[];
+  /** Used when ingredients are empty (custom manual macros). */
+  macros?: Nutrition;
 };
 
 export type Meal = {

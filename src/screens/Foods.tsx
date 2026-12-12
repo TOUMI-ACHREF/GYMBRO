@@ -2,9 +2,7 @@ import { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { prettyLabel } from '../catalog';
 import { FilterDropdown } from '../components/FilterDropdown';
-import { FoodMedia } from '../components/FoodMedia';
 import { BackButton, Field, Header } from '../components/ui';
 import { FOOD_CATEGORIES, FOODS } from '../foodCatalog';
 import { stackScreenBottomPadding } from '../layout';
@@ -25,7 +23,7 @@ export function Foods({
   const categoryOptions = useMemo(
     () => [
       { value: 'all', label: 'All categories' },
-      ...FOOD_CATEGORIES.map((item) => ({ value: item, label: prettyLabel(item) })),
+      ...FOOD_CATEGORIES.map((item) => ({ value: item, label: item })),
     ],
     [],
   );
@@ -37,7 +35,7 @@ export function Foods({
         needle.length === 0 ||
         food.name.toLowerCase().includes(needle) ||
         food.category.toLowerCase().includes(needle) ||
-        food.ingredients.toLowerCase().includes(needle) ||
+        food.measure.toLowerCase().includes(needle) ||
         food.id.includes(needle);
       return matchesCategory && matchesQuery;
     });
@@ -47,11 +45,11 @@ export function Foods({
     <View style={[styles.screen, { paddingTop: Math.max(insets.top, 0) + 12 }]}>
       <View style={styles.top}>
         {onBack ? <BackButton onPress={onBack} /> : null}
-        <Header title="Meals set" detail={`${list.length} dishes in the local catalog.`} />
+        <Header title="Meals set" detail={`${list.length} foods in the catalog.`} />
         <Field
           value={query}
           onChangeText={setQuery}
-          placeholder="Search name, category, ingredients"
+          placeholder="Search name or category"
           autoCapitalize="none"
           autoCorrect={false}
           clearButtonMode="while-editing"
@@ -67,31 +65,30 @@ export function Foods({
       <FlatList
         data={list}
         keyExtractor={(item) => item.id}
-        numColumns={2}
-        columnWrapperStyle={styles.row}
         contentContainerStyle={[
-          styles.grid,
+          styles.list,
           { paddingBottom: stackScreenBottomPadding(insets.bottom) },
         ]}
         showsVerticalScrollIndicator={false}
-        initialNumToRender={10}
-        maxToRenderPerBatch={10}
-        windowSize={7}
+        initialNumToRender={20}
+        maxToRenderPerBatch={20}
+        windowSize={8}
         keyboardShouldPersistTaps="handled"
         ListEmptyComponent={
-          <Text style={text.mute}>No dishes in this category. Try All categories.</Text>
+          <Text style={text.mute}>No foods in this category. Try All categories.</Text>
         }
         renderItem={({ item }) => (
-          <Pressable style={styles.tile} onPress={() => onOpenFood(item.id)}>
-            <FoodMedia food={item} size="md" style={styles.image} />
-            <Text style={styles.name} numberOfLines={2}>
-              {item.name}
-            </Text>
-            <Text style={text.mute} numberOfLines={1}>
-              {prettyLabel(item.category)}
-            </Text>
-            <Text style={text.mute} numberOfLines={1}>
-              {Math.round(item.kcal)} kcal · P{Math.round(item.protein)} C{Math.round(item.carbs)} F
+          <Pressable style={styles.row} onPress={() => onOpenFood(item.id)}>
+            <View style={styles.flex}>
+              <Text style={styles.name} numberOfLines={2}>
+                {item.name}
+              </Text>
+              <Text style={text.mute} numberOfLines={1}>
+                {item.category} · {item.measure} ({Math.round(item.measureGrams)}g)
+              </Text>
+            </View>
+            <Text style={styles.macros}>
+              {Math.round(item.kcal)} · P{Math.round(item.protein)} C{Math.round(item.carbs)} F
               {Math.round(item.fat)}
             </Text>
           </Pressable>
@@ -111,28 +108,30 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 8,
   },
-  grid: {
+  list: {
     paddingHorizontal: 20,
-    gap: 10,
   },
   row: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 10,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.line,
   },
-  tile: {
+  flex: {
     flex: 1,
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.line,
-    padding: 10,
-    gap: 6,
-  },
-  image: {
-    width: '100%',
+    gap: 2,
   },
   name: {
-    ...text.body,
-    fontSize: 14,
-    minHeight: 40,
+    color: colors.ink,
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  macros: {
+    color: colors.mute,
+    fontSize: 11,
+    textAlign: 'right',
+    maxWidth: 110,
   },
 });

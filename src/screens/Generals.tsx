@@ -2,17 +2,13 @@ import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { bmiLabel, bmiTone, calcBmi } from '../bmi';
-import { ATTRIBUTION, exerciseById } from '../catalog';
+import { ATTRIBUTION } from '../catalog';
 import { MacroBar } from '../components/MacroBar';
-import { ExerciseMedia } from '../components/ExerciseMedia';
-import { FoodMedia } from '../components/FoodMedia';
 import { MuscleMap } from '../components/MuscleMap';
 import { WeekCalendar } from '../components/WeekCalendar';
 import { Card, Chip, Header, Screen } from '../components/ui';
-import { FOOD_ATTRIBUTION, foodById, formatMacros } from '../foodCatalog';
+import { FOOD_ATTRIBUTION, formatMacros } from '../foodCatalog';
 import {
-  formatBlock,
-  formatLong,
   journeyDay,
   monthKeys,
   monthLabel,
@@ -30,6 +26,7 @@ import {
 } from '../nutrition';
 import { useGym } from '../store';
 import { colors, text } from '../theme';
+import type { Nutrition } from '../types';
 
 function streakFrom(dates: Set<string>) {
   let streak = 0;
@@ -45,15 +42,45 @@ function streakFrom(dates: Set<string>) {
   return streak;
 }
 
-export function Generals({
-  onOpenSession,
-  onOpenMeal,
-  onOpenSettings,
+function NutritionTrackCard({
+  title,
+  totals,
+  averages,
+  loggedDays,
+  dayCount,
+  goals,
+  proteinDays,
 }: {
-  onOpenSession: (id: string) => void;
-  onOpenMeal: (id: string) => void;
-  onOpenSettings: () => void;
+  title: string;
+  totals: Nutrition;
+  averages: Nutrition;
+  loggedDays: number;
+  dayCount: number;
+  goals: { kcal: number; protein: number; carbs: number; fat: number };
+  proteinDays: number;
 }) {
+  const proteinHitRate = Math.round((proteinDays / Math.max(dayCount, 1)) * 100);
+
+  return (
+    <Card>
+      <Text style={text.section}>{title}</Text>
+      <Text style={text.mute}>
+        {loggedDays} day{loggedDays === 1 ? '' : 's'} logged · protein days {proteinHitRate}%
+      </Text>
+      <Text style={text.body}>Total · {formatMacros(totals)}</Text>
+      <Text style={text.mute}>
+        Daily avg · {averages.kcal} kcal · P {averages.protein}g · C {averages.carbs}g · F{' '}
+        {averages.fat}g
+      </Text>
+      <MacroBar label="Avg calories" value={averages.kcal} goal={goals.kcal} unit=" kcal" />
+      <MacroBar label="Avg protein" value={averages.protein} goal={goals.protein} />
+      <MacroBar label="Avg carbs" value={averages.carbs} goal={goals.carbs} />
+      <MacroBar label="Avg fat" value={averages.fat} goal={goals.fat} />
+    </Card>
+  );
+}
+
+export function Generals({ onOpenSettings }: { onOpenSettings: () => void }) {
   const {
     selectedDate,
     setSelectedDate,
@@ -78,9 +105,6 @@ export function Generals({
   const rangeStart = activeDates[0];
   const rangeEnd = activeDates[activeDates.length - 1];
 
-  const daySessions = sessions.filter((session) => session.date === selectedDate);
-  const dayMeals = meals.filter((meal) => meal.date === selectedDate);
-  const selectedIsRest = restDays.includes(selectedDate);
   const selectedMacros = dayMacros(meals, selectedDate);
   const filledDates = useMemo(
     () => [...new Set([...sessions.map((s) => s.date), ...meals.map((m) => m.date)])],
@@ -91,7 +115,9 @@ export function Generals({
     [filledDates, restDays],
   );
 
-  const rangeSessions = sessions.filter((session) => session.date >= rangeStart && session.date <= rangeEnd);
+  const rangeSessions = sessions.filter(
+    (session) => session.date >= rangeStart && session.date <= rangeEnd,
+  );
   const loggedDays = uniqueDates(meals, rangeStart, rangeEnd);
   const totals = rangeMacros(meals, rangeStart, rangeEnd);
   const averages = averageDaily(totals, Math.max(loggedDays.length, 1));
@@ -116,8 +142,16 @@ export function Generals({
   else previousAnchor.setMonth(previousAnchor.getMonth() - 1);
   const previousDates =
     range === 'week' ? weekKeys(previousAnchor, weekStartsOn) : monthKeys(previousAnchor);
-  const previousTotals = rangeMacros(meals, previousDates[0], previousDates[previousDates.length - 1]);
-  const previousLogged = uniqueDates(meals, previousDates[0], previousDates[previousDates.length - 1]);
+  const previousTotals = rangeMacros(
+    meals,
+    previousDates[0],
+    previousDates[previousDates.length - 1],
+  );
+  const previousLogged = uniqueDates(
+    meals,
+    previousDates[0],
+    previousDates[previousDates.length - 1],
+  );
   const previousAvgProtein =
     previousLogged.length === 0 ? 0 : previousTotals.protein / previousLogged.length;
   const proteinDelta = averages.protein - previousAvgProtein;
@@ -134,6 +168,16 @@ export function Generals({
     (goalStatus(selectedMacros.protein, goals.protein) === 'hit' ? 1 : 0) +
     (goalStatus(selectedMacros.carbs, goals.carbs) === 'hit' ? 1 : 0) +
     (goalStatus(selectedMacros.fat, goals.fat) === 'hit' ? 1 : 0);
+
+  const weekTotals = rangeMacros(meals, week[0], week[week.length - 1]);
+  const weekLogged = uniqueDates(meals, week[0], week[week.length - 1]);
+  const weekAvg = averageDaily(weekTotals, Math.max(weekLogged.length, 1));
+  const weekProteinDays = proteinHitDays(meals, week, goals.protein);
+
+  const monthTotals = rangeMacros(meals, month[0], month[month.length - 1]);
+  const monthLogged = uniqueDates(meals, month[0], month[month.length - 1]);
+  const monthAvg = averageDaily(monthTotals, Math.max(monthLogged.length, 1));
+  const monthProteinDays = proteinHitDays(meals, month, goals.protein);
 
   if (!ready) {
     return (
@@ -196,7 +240,9 @@ export function Generals({
             <Text style={text.mute}>training</Text>
           </View>
           <View style={styles.stat}>
-            <Text style={[text.stat, { color: proteinHitRate >= 60 ? colors.success : colors.warn }]}>
+            <Text
+              style={[text.stat, { color: proteinHitRate >= 60 ? colors.success : colors.warn }]}
+            >
               {proteinHitRate}%
             </Text>
             <Text style={text.mute}>protein days</Text>
@@ -224,7 +270,8 @@ export function Generals({
           })}
         </View>
         <Text style={text.mute}>
-          Avg · {averages.kcal} kcal · P {averages.protein}g · C {averages.carbs}g · F {averages.fat}g
+          Avg · {averages.kcal} kcal · P {averages.protein}g · C {averages.carbs}g · F {averages.fat}
+          g
         </Text>
         <Text style={[text.mute, { color: proteinDelta >= 0 ? colors.success : colors.danger }]}>
           Protein vs last {range}: {proteinDelta >= 0 ? '+' : ''}
@@ -245,7 +292,7 @@ export function Generals({
         <Chip label="Edit in Settings" onPress={onOpenSettings} />
       </Card>
 
-      <Text style={text.section}>{formatLong(selectedDate)}</Text>
+      <Text style={text.section}>Selected day</Text>
       <Card>
         <Text style={[text.body, { color: proteinTone }]}>
           Protein {Math.round(selectedMacros.protein)}g / {goals.protein}g
@@ -267,51 +314,25 @@ export function Generals({
         <MuscleMap hits={muscleHits} targets={muscleTargets} />
       </Card>
 
-      {selectedIsRest ? <Text style={[text.mute, { color: colors.accent }]}>Rest day</Text> : null}
-      {daySessions.length === 0 ? (
-        <Text style={text.mute}>{selectedIsRest ? 'No session — rest day.' : 'No session on this day.'}</Text>
-      ) : null}
-      {daySessions.map((session) => {
-        const first = exerciseById(session.blocks[0]?.exerciseId);
-        return (
-          <Card key={session.id} onPress={() => onOpenSession(session.id)}>
-            <View style={styles.cardRow}>
-              <ExerciseMedia exercise={first} style={styles.thumb} />
-              <View style={styles.cardBody}>
-                <Text style={text.body}>{session.title}</Text>
-                <Text style={text.mute}>{session.blocks.length} exercises · tap to edit</Text>
-                {session.blocks.slice(0, 2).map((block) => (
-                  <Text key={block.exerciseId} style={text.mute}>
-                    {formatBlock(block, exerciseById(block.exerciseId)?.name ?? 'Exercise')}
-                  </Text>
-                ))}
-              </View>
-            </View>
-          </Card>
-        );
-      })}
+      <NutritionTrackCard
+        title="Week nutrition"
+        totals={weekTotals}
+        averages={weekAvg}
+        loggedDays={weekLogged.length}
+        dayCount={week.length}
+        goals={goals}
+        proteinDays={weekProteinDays}
+      />
 
-      {dayMeals.length > 0 ? (
-        <>
-          <Text style={[text.section, styles.gap]}>Meals</Text>
-          {dayMeals.map((meal) => {
-            const first = foodById(meal.ingredients[0]?.foodId);
-            return (
-              <Card key={meal.id} onPress={() => onOpenMeal(meal.id)}>
-                <View style={styles.cardRow}>
-                  <FoodMedia food={first} style={styles.thumb} />
-                  <View style={styles.cardBody}>
-                    <Text style={text.body}>{meal.name}</Text>
-                    <Text style={text.mute}>{formatMacros(meal.macros)}</Text>
-                  </View>
-                </View>
-              </Card>
-            );
-          })}
-        </>
-      ) : (
-        <Text style={text.mute}>No meals on this day.</Text>
-      )}
+      <NutritionTrackCard
+        title={`Month nutrition · ${monthLabel()}`}
+        totals={monthTotals}
+        averages={monthAvg}
+        loggedDays={monthLogged.length}
+        dayCount={month.length}
+        goals={goals}
+        proteinDays={monthProteinDays}
+      />
 
       <Text style={[text.mute, styles.credit]}>{ATTRIBUTION}</Text>
       <Text style={text.mute}>{FOOD_ATTRIBUTION}</Text>
@@ -366,23 +387,6 @@ const styles = StyleSheet.create({
   dotSelected: {
     borderWidth: 2,
     borderColor: colors.ink,
-  },
-  gap: {
-    marginTop: 8,
-  },
-  cardRow: {
-    flexDirection: 'row',
-    gap: 12,
-    alignItems: 'center',
-  },
-  thumb: {
-    width: 72,
-    height: 72,
-    aspectRatio: undefined,
-  },
-  cardBody: {
-    flex: 1,
-    gap: 2,
   },
   credit: {
     marginTop: 16,

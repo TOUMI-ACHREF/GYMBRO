@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BODY_PARTS, EXERCISES, exerciseById, prettyLabel } from '../catalog';
@@ -8,7 +8,7 @@ import { BackButton, Button, Card, Field, Header, Screen } from '../components/u
 import { useGym } from '../store';
 import { colors, text } from '../theme';
 
-const PICK_LIMIT = 12;
+const PAGE_SIZE = 12;
 
 export function WorkoutDetail({
   id,
@@ -28,6 +28,7 @@ export function WorkoutDetail({
   const [bodyPart, setBodyPart] = useState('all');
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   const partOptions = useMemo(
     () => [
@@ -37,7 +38,7 @@ export function WorkoutDetail({
     [],
   );
 
-  const matches = useMemo(() => {
+  const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return EXERCISES.filter((exercise) => {
       const partOk = bodyPart === 'all' || exercise.bodyPart === bodyPart;
@@ -46,8 +47,15 @@ export function WorkoutDetail({
         exercise.name.toLowerCase().includes(needle) ||
         exercise.id.includes(needle);
       return partOk && queryOk;
-    }).slice(0, PICK_LIMIT);
+    });
   }, [query, bodyPart]);
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [query, bodyPart]);
+
+  const matches = filtered.slice(0, visibleCount);
+  const hasMore = visibleCount < filtered.length;
 
   if (!workout) {
     return (
@@ -119,7 +127,11 @@ export function WorkoutDetail({
         selectedIds={exerciseIds}
         onToggle={toggleExercise}
       />
-      <Text style={text.mute}>Showing up to {PICK_LIMIT} matches — refine search for more.</Text>
+      {hasMore ? (
+        <Pressable onPress={() => setVisibleCount((count) => count + PAGE_SIZE)} hitSlop={8}>
+          <Text style={styles.loadMore}>Load more</Text>
+        </Pressable>
+      ) : null}
 
       <Card>
         <Text style={text.section}>In this workout</Text>
@@ -168,5 +180,12 @@ const styles = StyleSheet.create({
   ok: {
     color: colors.success,
     fontSize: 13,
+  },
+  loadMore: {
+    color: colors.accent,
+    fontSize: 14,
+    fontWeight: '700',
+    textAlign: 'center',
+    paddingVertical: 6,
   },
 });

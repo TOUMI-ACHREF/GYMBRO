@@ -33,6 +33,5 @@ commercial use without attribution, see https://repdb.co/pricing.
 ## Food data
 
 ```text
-Food data from ai5labsOfficial/open-food-calories on Hugging Face.
-https://huggingface.co/datasets/ai5labsOfficial/open-food-calories
+Food data from nutrients.csv (measure-based nutrition table).
 ```

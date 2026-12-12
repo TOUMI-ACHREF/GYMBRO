@@ -1,47 +1,38 @@
 import catalog from '../assets/foods/foods.json';
 
-import type { Food, MealIngredient, Nutrition } from './types';
+import type { Food, IngredientMode, MealIngredient, Nutrition } from './types';
 
 type FoodFile = {
   source: string;
   attribution: string;
   count: number;
   categories: string[];
-  foods: Array<{
+  foods: {
     id: string;
     name: string;
     category: string;
-    ingredients?: string;
-    portion_grams: number;
-    serving_grams?: number;
+    measure: string;
+    measure_grams: number;
     kcal: number;
     protein: number;
     carbs: number;
     fat: number;
-    emoji: string;
-  }>;
+  }[];
 };
 
 const data = catalog as FoodFile;
 
-export const FOODS: Food[] = data.foods.map((food) => {
-  const portionGrams = food.portion_grams > 0 ? food.portion_grams : 100;
-  const servingGrams =
-    food.serving_grams && food.serving_grams > 0 ? food.serving_grams : portionGrams;
-  return {
-    id: food.id,
-    name: food.name,
-    category: food.category,
-    ingredients: food.ingredients || '',
-    portionGrams,
-    servingGrams,
-    kcal: food.kcal,
-    protein: food.protein,
-    carbs: food.carbs,
-    fat: food.fat,
-    emoji: food.emoji || '🍽️',
-  };
-});
+export const FOODS: Food[] = data.foods.map((food) => ({
+  id: food.id,
+  name: food.name,
+  category: food.category,
+  measure: food.measure || '1 serving',
+  measureGrams: food.measure_grams > 0 ? food.measure_grams : 100,
+  kcal: food.kcal,
+  protein: food.protein,
+  carbs: food.carbs,
+  fat: food.fat,
+}));
 
 export const FOOD_CATEGORIES = data.categories;
 export const FOOD_ATTRIBUTION = data.attribution;
@@ -65,10 +56,38 @@ export function emptyNutrition(): Nutrition {
   };
 }
 
-/** Scale labeled nutrition (per portionGrams, usually 100g) to the chosen grams. */
-export function scaleFood(food: Food, grams: number): Nutrition {
-  const basis = Math.max(food.portionGrams, 1);
-  const factor = grams / basis;
+/** Accept current shape or legacy `{ foodId, grams }`. */
+export function normalizeIngredient(raw: {
+  foodId: string;
+  mode?: IngredientMode;
+  amount?: number;
+  grams?: number;
+}): MealIngredient | null {
+  const foodId = raw.foodId;
+  if (!foodId) return null;
+
+  if (raw.mode === 'measure' || raw.mode === 'grams') {
+    const amount = Number(raw.amount);
+    if (!Number.isFinite(amount) || amount <= 0) return null;
+    return { foodId, mode: raw.mode, amount };
+  }
+
+  const grams = Number(raw.grams);
+  if (Number.isFinite(grams) && grams > 0) {
+    return { foodId, mode: 'grams', amount: grams };
+  }
+
+  return { foodId, mode: 'measure', amount: 1 };
+}
+
+/** Scale food macros for one ingredient line. */
+export function scaleIngredient(food: Food, ingredient: MealIngredient): Nutrition {
+  const amount = Math.max(ingredient.amount, 0);
+  const factor =
+    ingredient.mode === 'measure'
+      ? amount
+      : amount / Math.max(food.measureGrams, 1);
+
   return {
     kcal: food.kcal * factor,
     protein: food.protein * factor,
@@ -79,6 +98,11 @@ export function scaleFood(food: Food, grams: number): Nutrition {
     saturatedFat: 0,
     salt: 0,
   };
+}
+
+/** @deprecated use scaleIngredient — kept for FoodDetail helpers */
+export function scaleFood(food: Food, grams: number): Nutrition {
+  return scaleIngredient(food, { foodId: food.id, mode: 'grams', amount: grams });
 }
 
 export function addNutrition(a: Nutrition, b: Nutrition): Nutrition {
@@ -96,41 +120,53 @@ export function addNutrition(a: Nutrition, b: Nutrition): Nutrition {
 
 export function macrosFromIngredients(ingredients: MealIngredient[]): Nutrition {
   return ingredients.reduce((totals, item) => {
-    const food = foodById(item.foodId);
+    const normalized = normalizeIngredient(item);
+    if (!normalized) return totals;
+    const food = foodById(normalized.foodId);
     if (!food) return totals;
-    return addNutrition(totals, scaleFood(food, item.grams));
+    return addNutrition(totals, scaleIngredient(food, normalized));
   }, emptyNutrition());
+}
+
+/** Prefer food math when ingredients exist; otherwise use stored macros. */
+export function resolveMealMacros(meal: {
+  ingredients: MealIngredient[];
+  macros?: Nutrition | null;
+}): Nutrition {
+  if (meal.ingredients.length > 0) return macrosFromIngredients(meal.ingredients);
+  return normalizeNutrition(meal.macros);
+}
+
+export function normalizeNutrition(raw?: Partial<Nutrition> | null): Nutrition {
+  if (!raw) return emptyNutrition();
+  return {
+    kcal: Number(raw.kcal) || 0,
+    protein: Number(raw.protein) || 0,
+    carbs: Number(raw.carbs) || 0,
+    fat: Number(raw.fat) || 0,
+    fiber: Number(raw.fiber) || 0,
+    sugar: Number(raw.sugar) || 0,
+    saturatedFat: Number(raw.saturatedFat) || 0,
+    salt: Number(raw.salt) || 0,
+  };
 }
 
 export function formatMacros(macros: Nutrition) {
   return `${Math.round(macros.kcal)} kcal · P ${Math.round(macros.protein)} · C ${Math.round(macros.carbs)} · F ${Math.round(macros.fat)}`;
 }
 
-export function searchFoods(query: string, category = 'all', limit = 40) {
+export function searchFoods(query: string, category = 'all', limit?: number) {
   const needle = query.trim().toLowerCase();
-  return FOODS.filter((food) => {
+  const matches = FOODS.filter((food) => {
     const categoryOk = category === 'all' || food.category === category;
     if (!categoryOk) return false;
     if (!needle) return true;
     return (
       food.name.toLowerCase().includes(needle) ||
       food.category.toLowerCase().includes(needle) ||
-      food.ingredients.toLowerCase().includes(needle) ||
+      food.measure.toLowerCase().includes(needle) ||
       food.id.includes(needle)
     );
-  }).slice(0, limit);
-}
-
-export function pickFoodByName(...needles: string[]) {
-  for (const needle of needles) {
-    const lower = needle.toLowerCase();
-    const exact = FOODS.find((food) => food.name.toLowerCase() === lower);
-    if (exact) return exact;
-  }
-  for (const needle of needles) {
-    const lower = needle.toLowerCase();
-    const partial = FOODS.find((food) => food.name.toLowerCase().includes(lower));
-    if (partial) return partial;
-  }
-  return undefined;
+  });
+  return limit == null ? matches : matches.slice(0, limit);
 }

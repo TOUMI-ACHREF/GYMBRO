@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -51,10 +51,15 @@ const TABS: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap }[]
   { id: 'meals', label: 'Meals', icon: 'restaurant-outline' },
 ];
 
+const EXIT_WINDOW_MS = 2000;
+
 function AppShell() {
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<TabId>('generals');
   const [stack, setStack] = useState<Stack>({ name: 'tabs' });
+  const [exitHint, setExitHint] = useState(false);
+  const lastBackAt = useRef(0);
+  const exitHintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   function openSettings() {
     setStack({ name: 'settings' });
@@ -123,18 +128,53 @@ function AppShell() {
     setStack({ name: 'tabs' });
   }
 
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (stack.name !== 'tabs') {
+        lastBackAt.current = 0;
+        setExitHint(false);
+        if (exitHintTimer.current) {
+          clearTimeout(exitHintTimer.current);
+          exitHintTimer.current = null;
+        }
+        goBack();
+        return true;
+      }
+
+      const now = Date.now();
+      if (now - lastBackAt.current < EXIT_WINDOW_MS) {
+        lastBackAt.current = 0;
+        setExitHint(false);
+        if (exitHintTimer.current) {
+          clearTimeout(exitHintTimer.current);
+          exitHintTimer.current = null;
+        }
+        BackHandler.exitApp();
+        return true;
+      }
+
+      lastBackAt.current = now;
+      setExitHint(true);
+      if (exitHintTimer.current) clearTimeout(exitHintTimer.current);
+      exitHintTimer.current = setTimeout(() => {
+        setExitHint(false);
+        lastBackAt.current = 0;
+        exitHintTimer.current = null;
+      }, EXIT_WINDOW_MS);
+      return true;
+    });
+
+    return () => {
+      sub.remove();
+    };
+  }, [stack]);
+
   return (
     <View style={styles.root}>
       {stack.name === 'tabs' ? (
         <>
           <View style={StyleSheet.absoluteFill}>
-            {tab === 'generals' ? (
-              <Generals
-                onOpenSession={openSession}
-                onOpenMeal={(id) => openMeal(id, 'logged')}
-                onOpenSettings={openSettings}
-              />
-            ) : null}
+            {tab === 'generals' ? <Generals onOpenSettings={openSettings} /> : null}
             {tab === 'history' ? (
               <History
                 onOpenSession={openSession}
@@ -254,6 +294,15 @@ function AppShell() {
         </View>
       ) : null}
 
+      {exitHint ? (
+        <View
+          pointerEvents="none"
+          style={[styles.exitHint, { bottom: tabBarBottom(insets.bottom) + TAB_BAR_HEIGHT + 12 }]}
+        >
+          <Text style={styles.exitHintText}>Press back again to exit</Text>
+        </View>
+      ) : null}
+
       <StatusBar style="light" />
     </View>
   );
@@ -319,5 +368,24 @@ const styles = StyleSheet.create({
   tabLabelOn: {
     color: '#14140C',
     fontWeight: '700',
+  },
+  exitHint: {
+    position: 'absolute',
+    alignSelf: 'center',
+    left: 24,
+    right: 24,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    alignItems: 'center',
+    zIndex: 30,
+  },
+  exitHintText: {
+    color: colors.ink,
+    fontSize: 13,
+    fontWeight: '600',
   },
 });

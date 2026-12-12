@@ -25,7 +25,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "import-exercises": "node scripts/import-exercises.mjs",
-    "import-foods": "python scripts/import_open_food_calories.py",
+    "import-foods": "python scripts/import_nutrients_csv.py",
     "lint": "expo lint"
   },
   "private": true

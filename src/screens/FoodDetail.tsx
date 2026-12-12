@@ -1,10 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { FoodMedia } from '../components/FoodMedia';
-import { BackButton, Card, Header, Screen } from '../components/ui';
-import { foodById, scaleFood } from '../foodCatalog';
-import { text } from '../theme';
-import { prettyLabel } from '../catalog';
+import { BackButton, Header, Screen } from '../components/ui';
+import { foodById } from '../foodCatalog';
+import { colors, text } from '../theme';
 
 export function FoodDetail({ id, onBack }: { id: string; onBack: () => void }) {
   const food = foodById(id);
@@ -13,53 +11,47 @@ export function FoodDetail({ id, onBack }: { id: string; onBack: () => void }) {
     return (
       <Screen>
         <BackButton onPress={onBack} />
-        <Text style={text.body}>Dish not found.</Text>
+        <Text style={text.body}>Food not found.</Text>
       </Screen>
     );
   }
 
-  const serving = scaleFood(food, food.servingGrams);
-
   return (
     <Screen>
       <BackButton onPress={onBack} />
-      <Header title={food.name} detail={prettyLabel(food.category)} />
+      <Header title={food.name} detail={food.category} />
 
-      <FoodMedia food={food} size="lg" style={styles.media} />
+      <View style={styles.block}>
+        <Text style={text.section}>Measure</Text>
+        <Text style={text.body}>
+          {food.measure} · {Math.round(food.measureGrams)} g
+        </Text>
+      </View>
 
-      <Card>
-        <Text style={text.section}>Per 100 g</Text>
+      <View style={styles.block}>
+        <Text style={text.section}>For that measure</Text>
         <Text style={text.body}>
           {Math.round(food.kcal)} kcal · P {Math.round(food.protein)} · C {Math.round(food.carbs)} · F{' '}
           {Math.round(food.fat)}
         </Text>
-      </Card>
+      </View>
 
-      <Card>
-        <Text style={text.section}>Typical serving · {Math.round(food.servingGrams)} g</Text>
-        <Text style={text.body}>
-          {Math.round(serving.kcal)} kcal · P {Math.round(serving.protein)} · C{' '}
-          {Math.round(serving.carbs)} · F {Math.round(serving.fat)}
-        </Text>
-      </Card>
-
-      {food.ingredients ? (
-        <View style={styles.block}>
-          <Text style={text.section}>Notes</Text>
-          <Text style={text.mute}>{food.ingredients}</Text>
-        </View>
-      ) : null}
+      <Text style={text.mute}>
+        In a meal, pick Measure (multiply this serving) or Grams (scale from {Math.round(food.measureGrams)}
+        g).
+      </Text>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  media: {
-    width: '100%',
-    maxWidth: 220,
-    alignSelf: 'center',
-  },
   block: {
     gap: 6,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
   },
 });

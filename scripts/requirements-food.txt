@@ -1,5 +1,0 @@
-datasets
-huggingface_hub
-pillow
-requests
-pandas

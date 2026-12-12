@@ -5,9 +5,8 @@ import { exerciseById } from '../catalog';
 import { CollapseSection } from '../components/CollapseSection';
 import { DatePickerModal } from '../components/DatePickerModal';
 import { ExerciseMedia } from '../components/ExerciseMedia';
-import { FoodMedia } from '../components/FoodMedia';
 import { Button, Card, Chip, Header, Screen } from '../components/ui';
-import { foodById, formatMacros } from '../foodCatalog';
+import { formatMacros, resolveMealMacros } from '../foodCatalog';
 import { formatBlock, formatLong, shiftDateKey, todayKey } from '../format';
 import { useGym } from '../store';
 import { colors, text } from '../theme';
@@ -66,6 +65,7 @@ export function Today({
     const meal = addMeal({
       name: template.name,
       ingredients: template.ingredients,
+      macros: resolveMealMacros(template),
       date,
       templateId: template.id,
     });
@@ -242,24 +242,20 @@ export function Today({
 
       <CollapseSection title="Meals" count={dayMeals.length}>
         {dayMeals.length === 0 ? <Text style={text.mute}>No meals yet.</Text> : null}
-        {dayMeals.map((meal) => {
-          const first = foodById(meal.ingredients[0]?.foodId);
-          return (
-            <Card key={meal.id}>
-              <Pressable style={styles.cardRow} onPress={() => onOpenMeal(meal.id)}>
-                <FoodMedia food={first} style={styles.thumb} />
-                <View style={styles.flex}>
-                  <Text style={text.body}>{meal.name}</Text>
-                  <Text style={text.mute}>{formatMacros(meal.macros)}</Text>
-                  <Text style={text.mute}>Tap to edit grams</Text>
-                </View>
-              </Pressable>
-              <Pressable onPress={() => confirmRemoveMeal(meal.id, meal.name)} hitSlop={8}>
-                <Text style={styles.remove}>Remove from day</Text>
-              </Pressable>
-            </Card>
-          );
-        })}
+        {dayMeals.map((meal) => (
+          <Card key={meal.id}>
+            <Pressable style={styles.cardRow} onPress={() => onOpenMeal(meal.id)}>
+              <View style={styles.flex}>
+                <Text style={text.body}>{meal.name}</Text>
+                <Text style={text.mute}>{formatMacros(meal.macros)}</Text>
+                <Text style={text.mute}>Tap to edit amounts</Text>
+              </View>
+            </Pressable>
+            <Pressable onPress={() => confirmRemoveMeal(meal.id, meal.name)} hitSlop={8}>
+              <Text style={styles.remove}>Remove from day</Text>
+            </Pressable>
+          </Card>
+        ))}
       </CollapseSection>
     </Screen>
   );

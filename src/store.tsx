@@ -9,7 +9,11 @@ import {
   type ReactNode,
 } from 'react';
 
-import { macrosFromIngredients } from './foodCatalog';
+import {
+  normalizeIngredient,
+  normalizeNutrition,
+  resolveMealMacros,
+} from './foodCatalog';
 import { todayKey, type WeekStartsOn } from './format';
 import { defaultMuscleTargets, type MuscleTargets } from './muscles';
 import {
@@ -27,6 +31,7 @@ import type {
   Meal,
   MealIngredient,
   MealTemplate,
+  Nutrition,
   NutritionGoals,
   Session,
   WorkoutBlock,
@@ -52,11 +57,13 @@ type SessionInput = {
 type MealTemplateInput = {
   name: string;
   ingredients: MealIngredient[];
+  macros?: Nutrition;
 };
 
 type MealLogInput = {
   name: string;
   ingredients: MealIngredient[];
+  macros?: Nutrition;
   date?: string;
   templateId?: string;
 };
@@ -88,10 +95,13 @@ type GymStore = {
   updateSession: (id: string, patch: Partial<Pick<Session, 'title' | 'blocks'>>) => void;
   deleteSession: (id: string) => void;
   addMealTemplate: (input: MealTemplateInput) => MealTemplate;
-  updateMealTemplate: (id: string, patch: Partial<Pick<MealTemplate, 'name' | 'ingredients'>>) => void;
+  updateMealTemplate: (
+    id: string,
+    patch: Partial<Pick<MealTemplate, 'name' | 'ingredients' | 'macros'>>,
+  ) => void;
   deleteMealTemplate: (id: string) => void;
   addMeal: (input: MealLogInput) => Meal;
-  updateMeal: (id: string, patch: Partial<Pick<Meal, 'name' | 'ingredients'>>) => void;
+  updateMeal: (id: string, patch: Partial<Pick<Meal, 'name' | 'ingredients' | 'macros'>>) => void;
   deleteMeal: (id: string) => void;
 };
 
@@ -159,11 +169,37 @@ export function GymProvider({ children }: { children: ReactNode }) {
         setTemplates(
           (saved.templates ?? []).filter((item) => !LEGACY_SEED_WORKOUT_IDS.has(item.id)),
         );
-        setMealTemplates(
-          (saved.mealTemplates ?? []).filter((item) => !LEGACY_SEED_MEAL_IDS.has(item.id)),
-        );
         setSessions(saved.sessions ?? []);
-        setMeals(saved.meals ?? []);
+        setMealTemplates(
+          (saved.mealTemplates ?? [])
+            .filter((item) => !LEGACY_SEED_MEAL_IDS.has(item.id))
+            .map((template) => {
+              const ingredients = (template.ingredients ?? [])
+                .map((item) => normalizeIngredient(item))
+                .filter((item): item is NonNullable<typeof item> => item != null);
+              const macros = resolveMealMacros({
+                ingredients,
+                macros: template.macros,
+              });
+              return {
+                ...template,
+                ingredients,
+                macros: ingredients.length === 0 ? macros : undefined,
+              };
+            }),
+        );
+        setMeals(
+          (saved.meals ?? []).map((meal) => {
+            const ingredients = (meal.ingredients ?? [])
+              .map((item) => normalizeIngredient(item))
+              .filter((item): item is NonNullable<typeof item> => item != null);
+            return {
+              ...meal,
+              ingredients,
+              macros: resolveMealMacros({ ingredients, macros: meal.macros }),
+            };
+          }),
+        );
       }
       setReady(true);
     })();
@@ -270,19 +306,37 @@ export function GymProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const addMealTemplate = useCallback((input: MealTemplateInput) => {
+    const ingredients = input.ingredients;
     const template: MealTemplate = {
       id: `mt-${Date.now()}`,
       name: input.name.trim() || 'Meal',
-      ingredients: input.ingredients,
+      ingredients,
+      macros: ingredients.length > 0 ? undefined : normalizeNutrition(input.macros),
     };
     setMealTemplates((current) => [template, ...current]);
     return template;
   }, []);
 
   const updateMealTemplate = useCallback(
-    (id: string, patch: Partial<Pick<MealTemplate, 'name' | 'ingredients'>>) => {
+    (id: string, patch: Partial<Pick<MealTemplate, 'name' | 'ingredients' | 'macros'>>) => {
       setMealTemplates((current) =>
-        current.map((template) => (template.id === id ? { ...template, ...patch } : template)),
+        current.map((template) => {
+          if (template.id !== id) return template;
+          const ingredients = patch.ingredients ?? template.ingredients;
+          const next: MealTemplate = {
+            ...template,
+            ...patch,
+            ingredients,
+          };
+          if (ingredients.length > 0) {
+            next.macros = undefined;
+          } else if (patch.macros) {
+            next.macros = normalizeNutrition(patch.macros);
+          } else {
+            next.macros = normalizeNutrition(template.macros);
+          }
+          return next;
+        }),
       );
     },
     [],
@@ -293,32 +347,39 @@ export function GymProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const addMeal = useCallback((input: MealLogInput) => {
+    const ingredients = input.ingredients;
     const meal: Meal = {
       id: `m-${Date.now()}`,
       name: input.name.trim() || 'Meal',
       date: input.date ?? todayKey(),
       templateId: input.templateId,
-      ingredients: input.ingredients,
-      macros: macrosFromIngredients(input.ingredients),
+      ingredients,
+      macros: resolveMealMacros({ ingredients, macros: input.macros }),
     };
     setMeals((current) => [meal, ...current]);
     return meal;
   }, []);
 
-  const updateMeal = useCallback((id: string, patch: Partial<Pick<Meal, 'name' | 'ingredients'>>) => {
-    setMeals((current) =>
-      current.map((meal) => {
-        if (meal.id !== id) return meal;
-        const ingredients = patch.ingredients ?? meal.ingredients;
-        return {
-          ...meal,
-          ...patch,
-          ingredients,
-          macros: macrosFromIngredients(ingredients),
-        };
-      }),
-    );
-  }, []);
+  const updateMeal = useCallback(
+    (id: string, patch: Partial<Pick<Meal, 'name' | 'ingredients' | 'macros'>>) => {
+      setMeals((current) =>
+        current.map((meal) => {
+          if (meal.id !== id) return meal;
+          const ingredients = patch.ingredients ?? meal.ingredients;
+          return {
+            ...meal,
+            ...patch,
+            ingredients,
+            macros: resolveMealMacros({
+              ingredients,
+              macros: patch.macros ?? meal.macros,
+            }),
+          };
+        }),
+      );
+    },
+    [],
+  );
 
   const deleteMeal = useCallback((id: string) => {
     setMeals((current) => current.filter((meal) => meal.id !== id));

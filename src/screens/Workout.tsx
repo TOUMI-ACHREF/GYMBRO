@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BODY_PARTS, EXERCISES, exerciseById, prettyLabel } from '../catalog';
@@ -10,7 +10,7 @@ import { Button, Card, Field, Header, Screen } from '../components/ui';
 import { useGym } from '../store';
 import { colors, text } from '../theme';
 
-const PICK_LIMIT = 12;
+const PAGE_SIZE = 12;
 
 export function Workout({
   onOpenWorkout,
@@ -25,6 +25,7 @@ export function Workout({
   const [bodyPart, setBodyPart] = useState('all');
   const [exerciseIds, setExerciseIds] = useState<string[]>([]);
   const [error, setError] = useState('');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   const partOptions = useMemo(
     () => [
@@ -34,7 +35,7 @@ export function Workout({
     [],
   );
 
-  const matches = useMemo(() => {
+  const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return EXERCISES.filter((exercise) => {
       const partOk = bodyPart === 'all' || exercise.bodyPart === bodyPart;
@@ -43,8 +44,15 @@ export function Workout({
         exercise.name.toLowerCase().includes(needle) ||
         exercise.id.includes(needle);
       return partOk && queryOk;
-    }).slice(0, PICK_LIMIT);
+    });
   }, [query, bodyPart]);
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [query, bodyPart]);
+
+  const matches = filtered.slice(0, visibleCount);
+  const hasMore = visibleCount < filtered.length;
 
   function toggleExercise(exerciseId: string) {
     setError('');
@@ -123,7 +131,11 @@ export function Workout({
           selectedIds={exerciseIds}
           onToggle={toggleExercise}
         />
-        <Text style={text.mute}>Showing up to {PICK_LIMIT} matches — refine search for more.</Text>
+        {hasMore ? (
+          <Pressable onPress={() => setVisibleCount((count) => count + PAGE_SIZE)} hitSlop={8}>
+            <Text style={styles.loadMore}>Load more</Text>
+          </Pressable>
+        ) : null}
 
         {exerciseIds.length > 0 ? (
           <Card>
@@ -176,6 +188,13 @@ const styles = StyleSheet.create({
   error: {
     color: colors.danger,
     fontSize: 13,
+  },
+  loadMore: {
+    color: colors.accent,
+    fontSize: 14,
+    fontWeight: '700',
+    textAlign: 'center',
+    paddingVertical: 6,
   },
   catalogCard: {
     marginTop: 4,

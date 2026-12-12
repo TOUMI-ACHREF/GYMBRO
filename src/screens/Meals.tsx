@@ -1,31 +1,59 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { prettyLabel } from '../catalog';
 import { CollapseSection } from '../components/CollapseSection';
 import { FilterDropdown } from '../components/FilterDropdown';
-import { FoodMedia } from '../components/FoodMedia';
 import { FoodPickList } from '../components/FoodPickList';
-import { Button, Card, Field, Header, Screen } from '../components/ui';
+import { Button, Card, Chip, Field, Header, Screen } from '../components/ui';
 import {
   FOOD_ATTRIBUTION,
   FOOD_CATEGORIES,
   foodById,
   formatMacros,
   macrosFromIngredients,
+  normalizeNutrition,
+  resolveMealMacros,
+  scaleIngredient,
   searchFoods,
 } from '../foodCatalog';
 import { formatDay } from '../format';
 import { useGym } from '../store';
 import { colors, text } from '../theme';
-import type { MealIngredient } from '../types';
+import type { IngredientMode, MealIngredient, Nutrition } from '../types';
 
 type Draft = {
   foodId: string;
-  grams: string;
+  mode: IngredientMode;
+  amount: string;
 };
 
-const PICK_LIMIT = 12;
+const PAGE_SIZE = 12;
+
+function draftToIngredient(draft: Draft): MealIngredient | null {
+  const amount = Number(draft.amount);
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  return { foodId: draft.foodId, mode: draft.mode, amount };
+}
+
+function parseMacroField(value: string): number | null {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return n;
+}
+
+function buildManualMacros(
+  kcal: string,
+  protein: string,
+  carbs: string,
+  fat: string,
+): Nutrition | null {
+  const k = parseMacroField(kcal);
+  const p = parseMacroField(protein);
+  const c = parseMacroField(carbs);
+  const f = parseMacroField(fat);
+  if (k == null || p == null || c == null || f == null) return null;
+  return normalizeNutrition({ kcal: k, protein: p, carbs: c, fat: f });
+}
 
 export function Meals({
   onOpenMeal,
@@ -41,47 +69,54 @@ export function Meals({
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
+  const [customName, setCustomName] = useState('');
+  const [customKcal, setCustomKcal] = useState('');
+  const [customProtein, setCustomProtein] = useState('');
+  const [customCarbs, setCustomCarbs] = useState('');
+  const [customFat, setCustomFat] = useState('');
+  const [customError, setCustomError] = useState('');
+  const [customNotice, setCustomNotice] = useState('');
 
   const categoryOptions = useMemo(
     () => [
       { value: 'all', label: 'All categories' },
-      ...FOOD_CATEGORIES.map((item) => ({ value: item, label: prettyLabel(item) })),
+      ...FOOD_CATEGORIES.map((item) => ({ value: item, label: item })),
     ],
     [],
   );
 
-  const matches = useMemo(
-    () => searchFoods(query, category, PICK_LIMIT),
-    [query, category],
-  );
-  const ingredients: MealIngredient[] = drafts
-    .map((draft) => ({ foodId: draft.foodId, grams: Number(draft.grams) }))
-    .filter((item) => Number.isFinite(item.grams) && item.grams > 0);
+  const filtered = useMemo(() => searchFoods(query, category), [query, category]);
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [query, category]);
+
+  const matches = filtered.slice(0, visibleCount);
+  const hasMore = visibleCount < filtered.length;
+
+  const ingredients = drafts
+    .map(draftToIngredient)
+    .filter((item): item is MealIngredient => item != null);
   const totals = macrosFromIngredients(ingredients);
 
   function toggleFood(foodId: string) {
-    const food = foodById(foodId);
     setError('');
     setNotice('');
     setDrafts((current) => {
       if (current.some((draft) => draft.foodId === foodId)) {
         return current.filter((draft) => draft.foodId !== foodId);
       }
-      return [
-        ...current,
-        {
-          foodId,
-          grams: String(Math.round(food?.servingGrams || food?.portionGrams || 100)),
-        },
-      ];
+      return [...current, { foodId, mode: 'measure', amount: '1' }];
     });
   }
 
-  function updateGrams(foodId: string, grams: string) {
+  function updateDraft(foodId: string, patch: Partial<Draft>) {
     setDrafts((current) =>
-      current.map((draft) => (draft.foodId === foodId ? { ...draft, grams } : draft)),
+      current.map((draft) => (draft.foodId === foodId ? { ...draft, ...patch } : draft)),
     );
   }
 
@@ -91,26 +126,19 @@ export function Meals({
 
   function parsedIngredients() {
     if (drafts.length === 0) {
-      setError('Add at least one dish.');
+      setError('Add at least one food.');
       return null;
     }
-    const parsed = drafts.map((draft) => ({
-      foodId: draft.foodId,
-      grams: Number(draft.grams),
-    }));
-    const invalid = drafts.some((draft, index) => {
-      const grams = parsed[index].grams;
-      return draft.grams.trim() === '' || !Number.isFinite(grams) || grams <= 0;
-    });
-    if (invalid) {
-      setError('Each dish needs grams greater than 0.');
+    const parsed = drafts.map(draftToIngredient);
+    if (parsed.some((item) => item == null)) {
+      setError('Each food needs an amount greater than 0.');
       return null;
     }
     if (!name.trim()) {
       setError('Name the meal.');
       return null;
     }
-    return parsed;
+    return parsed as MealIngredient[];
   }
 
   function saveTemplate() {
@@ -140,60 +168,112 @@ export function Meals({
     onOpenMeal(meal.id);
   }
 
+  function parsedCustom() {
+    if (!customName.trim()) {
+      setCustomError('Name the meal.');
+      return null;
+    }
+    const macros = buildManualMacros(customKcal, customProtein, customCarbs, customFat);
+    if (!macros) {
+      setCustomError('Enter valid calories, protein, carbs, and fat (0 or more).');
+      return null;
+    }
+    return macros;
+  }
+
+  function clearCustomForm() {
+    setCustomName('');
+    setCustomKcal('');
+    setCustomProtein('');
+    setCustomCarbs('');
+    setCustomFat('');
+  }
+
+  function saveCustomTemplate() {
+    const macros = parsedCustom();
+    if (!macros) return;
+    const created = addMealTemplate({
+      name: customName.trim(),
+      ingredients: [],
+      macros,
+    });
+    setCustomNotice('Custom meal saved.');
+    setCustomError('');
+    onOpenTemplate(created.id);
+  }
+
+  function logCustomMeal() {
+    const macros = parsedCustom();
+    if (!macros) return;
+    const templateSaved = addMealTemplate({
+      name: customName.trim(),
+      ingredients: [],
+      macros,
+    });
+    const meal = addMeal({
+      name: customName.trim(),
+      ingredients: [],
+      macros,
+      date: selectedDate,
+      templateId: templateSaved.id,
+    });
+    setCustomNotice(`Logged on ${formatDay(selectedDate)}.`);
+    setCustomError('');
+    clearCustomForm();
+    onOpenMeal(meal.id);
+  }
+
   return (
     <Screen tabBar>
       <Header
         title="Meals"
-        detail="Saved meals first. Build a new one when you need it."
+        detail="Saved meals first. Build from foods or enter macros manually."
       />
 
       <CollapseSection title="Saved meals" count={mealTemplates.length} defaultOpen>
         {mealTemplates.length === 0 ? (
           <Text style={text.mute}>No meals yet — create one below.</Text>
         ) : null}
-        {mealTemplates.map((template) => {
-          const first = foodById(template.ingredients[0]?.foodId);
-          return (
-            <Card key={template.id}>
-              <Pressable style={styles.cardRow} onPress={() => onOpenTemplate(template.id)}>
-                <FoodMedia food={first} size="sm" style={styles.thumb} />
-                <View style={styles.flex}>
-                  <Text style={text.body}>{template.name}</Text>
-                  <Text style={text.mute}>
-                    {formatMacros(macrosFromIngredients(template.ingredients))}
-                  </Text>
-                  <Text style={text.mute}>Tap to edit</Text>
-                </View>
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  const meal = addMeal({
-                    name: template.name,
-                    ingredients: template.ingredients,
-                    date: selectedDate,
-                    templateId: template.id,
-                  });
-                  setNotice(`Logged “${template.name}” on ${formatDay(selectedDate)}.`);
-                  onOpenMeal(meal.id);
-                }}
-              >
-                <Text style={styles.link}>Log on {formatDay(selectedDate)}</Text>
-              </Pressable>
-            </Card>
-          );
-        })}
+        {mealTemplates.map((template) => (
+          <Pressable
+            key={template.id}
+            style={styles.plainRow}
+            onPress={() => onOpenTemplate(template.id)}
+          >
+            <View style={styles.flex}>
+              <Text style={text.body}>{template.name}</Text>
+              <Text style={text.mute}>
+                {template.ingredients.length === 0 ? 'Custom · ' : ''}
+                {formatMacros(resolveMealMacros(template))}
+              </Text>
+            </View>
+            <Pressable
+              onPress={() => {
+                const macros = resolveMealMacros(template);
+                const meal = addMeal({
+                  name: template.name,
+                  ingredients: template.ingredients,
+                  macros,
+                  date: selectedDate,
+                  templateId: template.id,
+                });
+                setNotice(`Logged “${template.name}” on ${formatDay(selectedDate)}.`);
+                onOpenMeal(meal.id);
+              }}
+              hitSlop={8}
+            >
+              <Text style={styles.link}>Log</Text>
+            </Pressable>
+          </Pressable>
+        ))}
       </CollapseSection>
 
-      <CollapseSection
-        title="Create meal"
-        count={drafts.length || undefined}
-        defaultOpen
-      >
+      <CollapseSection title="Create meal" count={drafts.length || undefined} defaultOpen>
         <Field value={name} onChangeText={setName} placeholder="Meal name" />
         <Field
           value={query}
           onChangeText={setQuery}
-          placeholder="Search dishes to add"
+          placeholder="Search foods"
           autoCapitalize="none"
           autoCorrect={false}
         />
@@ -210,42 +290,67 @@ export function Meals({
           selectedIds={drafts.map((draft) => draft.foodId)}
           onToggle={toggleFood}
         />
-        <Text style={text.mute}>
-          {matches.length} shown · up to {PICK_LIMIT} — search or change category for more.
-        </Text>
+        {hasMore ? (
+          <Pressable onPress={() => setVisibleCount((count) => count + PAGE_SIZE)} hitSlop={8}>
+            <Text style={styles.loadMore}>Load more</Text>
+          </Pressable>
+        ) : null}
 
         {drafts.length > 0 ? (
-          <Card>
+          <View style={styles.draftList}>
             <Text style={text.section}>In this meal</Text>
             {drafts.map((draft) => {
               const food = foodById(draft.foodId);
+              const preview = draftToIngredient(draft);
+              const line = food && preview ? scaleIngredient(food, preview) : null;
               return (
-                <View key={draft.foodId} style={styles.draftRow}>
-                  <FoodMedia food={food} size="sm" style={styles.draftImage} />
-                  <View style={styles.flex}>
-                    <View style={styles.line}>
-                      <Text style={[text.body, styles.flex]} numberOfLines={2}>
-                        {food?.name ?? draft.foodId}
-                      </Text>
-                      <Pressable onPress={() => removeFood(draft.foodId)} hitSlop={8}>
-                        <Text style={text.mute}>Remove</Text>
-                      </Pressable>
-                    </View>
-                    <View style={styles.gramsRow}>
-                      <Text style={text.mute}>Grams</Text>
-                      <Field
-                        value={draft.grams}
-                        onChangeText={(grams) => updateGrams(draft.foodId, grams)}
-                        keyboardType="decimal-pad"
-                        style={styles.gramsField}
-                      />
-                    </View>
+                <View key={draft.foodId} style={styles.draftBlock}>
+                  <View style={styles.line}>
+                    <Text style={[text.body, styles.flex]} numberOfLines={2}>
+                      {food?.name ?? draft.foodId}
+                    </Text>
+                    <Pressable onPress={() => removeFood(draft.foodId)} hitSlop={8}>
+                      <Text style={styles.remove}>Remove</Text>
+                    </Pressable>
                   </View>
+                  <Text style={text.mute}>
+                    1 {food?.measure ?? 'measure'} = {Math.round(food?.measureGrams ?? 0)}g ·{' '}
+                    {Math.round(food?.kcal ?? 0)} kcal
+                  </Text>
+                  <View style={styles.modeRow}>
+                    <Chip
+                      label="Measure"
+                      selected={draft.mode === 'measure'}
+                      onPress={() => updateDraft(draft.foodId, { mode: 'measure', amount: '1' })}
+                    />
+                    <Chip
+                      label="Grams"
+                      selected={draft.mode === 'grams'}
+                      onPress={() =>
+                        updateDraft(draft.foodId, {
+                          mode: 'grams',
+                          amount: String(Math.round(food?.measureGrams || 100)),
+                        })
+                      }
+                    />
+                  </View>
+                  <View style={styles.amountRow}>
+                    <Text style={text.mute}>
+                      {draft.mode === 'measure' ? `× ${food?.measure ?? 'unit'}` : 'Grams'}
+                    </Text>
+                    <Field
+                      value={draft.amount}
+                      onChangeText={(amount) => updateDraft(draft.foodId, { amount })}
+                      keyboardType="decimal-pad"
+                      style={styles.amountField}
+                    />
+                  </View>
+                  {line ? <Text style={text.mute}>{formatMacros(line)}</Text> : null}
                 </View>
               );
             })}
             <Text style={text.body}>{formatMacros(totals)}</Text>
-          </Card>
+          </View>
         ) : null}
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -270,31 +375,73 @@ export function Meals({
         </View>
       </CollapseSection>
 
+      <CollapseSection title="Custom meal" defaultOpen={false}>
+        <Text style={text.mute}>Name + totals only — no food items.</Text>
+        <Field
+          value={customName}
+          onChangeText={setCustomName}
+          placeholder="Meal name"
+        />
+        <View style={styles.macroGrid}>
+          <Field
+            value={customKcal}
+            onChangeText={setCustomKcal}
+            placeholder="Calories"
+            keyboardType="decimal-pad"
+            style={styles.macroField}
+          />
+          <Field
+            value={customProtein}
+            onChangeText={setCustomProtein}
+            placeholder="Protein g"
+            keyboardType="decimal-pad"
+            style={styles.macroField}
+          />
+          <Field
+            value={customCarbs}
+            onChangeText={setCustomCarbs}
+            placeholder="Carbs g"
+            keyboardType="decimal-pad"
+            style={styles.macroField}
+          />
+          <Field
+            value={customFat}
+            onChangeText={setCustomFat}
+            placeholder="Fat g"
+            keyboardType="decimal-pad"
+            style={styles.macroField}
+          />
+        </View>
+        {customError ? <Text style={styles.error}>{customError}</Text> : null}
+        {customNotice ? <Text style={styles.notice}>{customNotice}</Text> : null}
+        <View style={styles.actions}>
+          <View style={styles.action}>
+            <Button label="Save meal" tone="ghost" onPress={saveCustomTemplate} />
+          </View>
+          <View style={styles.action}>
+            <Button label={`Log on ${formatDay(selectedDate)}`} onPress={logCustomMeal} />
+          </View>
+        </View>
+      </CollapseSection>
+
       <CollapseSection title="Logged" count={meals.length} defaultOpen={false}>
         {meals.length === 0 ? <Text style={text.mute}>No meals logged yet.</Text> : null}
-        {meals.map((meal) => {
-          const first = foodById(meal.ingredients[0]?.foodId);
-          return (
-            <Card key={meal.id} onPress={() => onOpenMeal(meal.id)}>
-              <View style={styles.cardRow}>
-                <FoodMedia food={first} size="sm" style={styles.thumb} />
-                <View style={styles.flex}>
-                  <View style={styles.line}>
-                    <Text style={[text.body, styles.flex]}>{meal.name}</Text>
-                    <Text style={text.mute}>{formatDay(meal.date)}</Text>
-                  </View>
-                  <Text style={text.mute}>{formatMacros(meal.macros)}</Text>
-                  <Text style={text.mute}>Tap to edit</Text>
-                </View>
-              </View>
-            </Card>
-          );
-        })}
+        {meals.map((meal) => (
+          <Pressable key={meal.id} style={styles.plainRow} onPress={() => onOpenMeal(meal.id)}>
+            <View style={styles.flex}>
+              <Text style={text.body}>{meal.name}</Text>
+              <Text style={text.mute}>
+                {formatDay(meal.date)} · {formatMacros(meal.macros)}
+                {meal.ingredients.length === 0 ? ' · Custom' : ''}
+              </Text>
+            </View>
+          </Pressable>
+        ))}
       </CollapseSection>
 
       <Card style={styles.catalogCard}>
-        <Text style={text.section}>Dish catalog</Text>
-        <Text style={text.mute}>Browse every dish, macros, and serving sizes.</Text>
+        <Text style={text.section}>Food catalog</Text>
+        <Text style={text.mute}>Browse all foods by name and category.</Text>
         <Button label="Meals set" onPress={onOpenFoods} />
       </Card>
 
@@ -304,25 +451,28 @@ export function Meals({
 }
 
 const styles = StyleSheet.create({
-  draftRow: {
+  plainRow: {
     flexDirection: 'row',
-    gap: 12,
-    alignItems: 'flex-start',
-  },
-  draftImage: {
-    width: 56,
-    height: 56,
-    aspectRatio: undefined,
-  },
-  cardRow: {
-    flexDirection: 'row',
-    gap: 12,
     alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
   },
-  thumb: {
-    width: 56,
-    height: 56,
-    aspectRatio: undefined,
+  draftList: {
+    gap: 10,
+  },
+  draftBlock: {
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
   },
   line: {
     flexDirection: 'row',
@@ -336,16 +486,24 @@ const styles = StyleSheet.create({
     color: colors.accent,
     fontSize: 13,
     fontWeight: '600',
-    marginTop: 4,
   },
-  gramsRow: {
+  modeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  amountRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    marginTop: 6,
   },
-  gramsField: {
+  amountField: {
     flex: 1,
+  },
+  remove: {
+    color: colors.danger,
+    fontSize: 13,
+    fontWeight: '600',
   },
   actions: {
     flexDirection: 'row',
@@ -361,6 +519,22 @@ const styles = StyleSheet.create({
   notice: {
     color: colors.success,
     fontSize: 13,
+  },
+  loadMore: {
+    color: colors.accent,
+    fontSize: 14,
+    fontWeight: '700',
+    textAlign: 'center',
+    paddingVertical: 6,
+  },
+  macroGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  macroField: {
+    width: '48%',
+    flexGrow: 1,
   },
   catalogCard: {
     marginTop: 4,
